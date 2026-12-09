@@ -1,0 +1,3 @@
+$kind: collection
+description: Trigger a publish and read its history. Needs a post (folder 06) and, for real publishing, a live connection (folder 05).
+order: 8000

@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Only needed if you skipped Verify Email because your test_email was already verified (see Register's 409 note), or if you want to re-prove login works. Safe to run any time — just re-issues the same session cookies. Expected: 200."
+url: "{{base_url}}/auth/login"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{test_email}}",
+      "password": "{{test_password}}"
+    }
+order: 4000

@@ -1,0 +1,5 @@
+$kind: http-request
+description: "ADMIN view — includes non-visible/unpublished rows. Expected: 200."
+url: "{{base_url}}/admin/upcoming-features"
+method: GET
+order: 2000

@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Premium-gated. A non-premium user gets 403. Grant yourself premium first via admin (folder 13 req 5) or a completed payment (folder 09).
+
+  Expected: 200 for a premium user, 403 otherwise.
+url: "{{base_url}}/upcoming-features"
+method: GET
+order: 1000

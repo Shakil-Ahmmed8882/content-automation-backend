@@ -1,0 +1,17 @@
+$kind: http-request
+name: 3. Block / Unblock User
+description: |-
+  `status` is ACTIVE or BLOCKED. Writes a USER_BLOCKED/USER_UNBLOCKED audit entry. Use a throwaway `target_user_id`, not yourself.
+
+  Expected: 200.
+url: "{{base_url}}/admin/users/{{target_user_id}}/status"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "status": "BLOCKED"
+    }
+order: 3000

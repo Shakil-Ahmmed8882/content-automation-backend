@@ -1,0 +1,3 @@
+$kind: collection
+description: bKash tokenized SANDBOX (test money). The browser-redirect callback (`GET /payments/callback`) is called by bKash, not you — it redirects to the frontend success/failure page, so it isn't a Postman request.
+order: 10000

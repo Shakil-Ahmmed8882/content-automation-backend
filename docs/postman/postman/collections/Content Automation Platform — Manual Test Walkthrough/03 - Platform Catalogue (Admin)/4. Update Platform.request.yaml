@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Expected: 200, `data.name`/`data.sortOrder` reflect the change. `key` is deliberately not editable here (immutable by design)."
+url: "{{base_url}}/admin/platforms/{{platform_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Postman Test Platform (Updated)",
+      "sortOrder": 50
+    }
+order: 4000

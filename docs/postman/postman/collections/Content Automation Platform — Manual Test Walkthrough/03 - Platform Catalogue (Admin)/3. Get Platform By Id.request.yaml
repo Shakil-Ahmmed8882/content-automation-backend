@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200, the same platform created in step 1 (matches `platform_key`)."
+url: "{{base_url}}/admin/platforms/{{platform_id}}"
+method: GET
+order: 3000

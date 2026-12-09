@@ -1,0 +1,11 @@
+$kind: http-request
+description: |-
+  Owner-scoped publish history, newest first, paginated. Filter with `?status=PENDING|RUNNING|COMPLETED|PARTIALLY_COMPLETED|FAILED` (the overall execution status — each platform's own result inside one execution is SUCCESS/FAILED, see the detail request below) and `?dateFrom=&dateTo=`.
+
+  Expected: 200 with `data` array + `meta` pagination.
+url: "{{base_url}}/executions?page=1&limit=10"
+method: GET
+queryParams:
+  page: "1"
+  limit: "10"
+order: 2000

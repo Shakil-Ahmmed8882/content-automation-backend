@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200, an array including the platform you just created AND the two seeded rows (`linkedin`, `facebook`) — this endpoint returns inactive rows too, unlike the public list."
+url: "{{base_url}}/admin/platforms"
+method: GET
+order: 2000

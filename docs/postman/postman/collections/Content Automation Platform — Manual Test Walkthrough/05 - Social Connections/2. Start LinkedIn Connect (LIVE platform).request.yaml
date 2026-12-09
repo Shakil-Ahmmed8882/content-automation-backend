@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Expected: 200 with `data.authUrl` — the LinkedIn OAuth URL (contains a `state=` anti-forgery token this server just issued into Redis). `linkedin` is a LIVE seeded platform, so connect is allowed.
+
+  ✅ Real LINKEDIN_CLIENT_ID/SECRET are configured — copy `data.authUrl` into a real browser (logged into LinkedIn) and click Allow to genuinely connect your account. After the redirect back to localhost, re-run '1. List My Connections' above and you'll see a real row with your LinkedIn display name and a token expiry ~2 months out.
+url: "{{base_url}}/connections/linkedin/connect"
+method: GET
+order: 2000

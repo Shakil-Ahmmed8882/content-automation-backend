@@ -1,0 +1,13 @@
+$kind: http-request
+description: "Stores the chosen Page's token as the connection (encrypted) and clears the transient stash. Only meaningful right after request 2 actually returned Pages. Expected: 200 with the new connection, or 400 if there's no selection in progress or the pageId isn't among the held Pages."
+url: "{{base_url}}/connections/facebook/select-page"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "pageId": "PASTE_A_PAGE_ID_FROM_REQUEST_2_HERE"
+    }
+order: 3000

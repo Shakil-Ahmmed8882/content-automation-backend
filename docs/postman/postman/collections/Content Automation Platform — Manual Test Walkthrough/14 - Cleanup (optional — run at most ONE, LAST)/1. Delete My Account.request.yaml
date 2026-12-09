@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Soft-deletes your test user and clears the session cookies as a side effect (no separate Logout needed after this). Expected: 200. After this, `test_email` can never `Register` fresh again (the row still exists, just soft-deleted) — pick a new `test_email` (Variables tab) if you want to run this whole collection again from scratch."
+url: "{{base_url}}/users/me"
+method: DELETE
+order: 1000

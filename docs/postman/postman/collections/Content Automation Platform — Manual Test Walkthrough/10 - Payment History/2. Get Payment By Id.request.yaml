@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Same as folder 09 req 3 — one payment's status. Expected: 200 (or 404 if the id isn't yours)."
+url: "{{base_url}}/payments/{{payment_id}}"
+method: GET
+order: 2000

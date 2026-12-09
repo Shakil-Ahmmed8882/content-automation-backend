@@ -1,0 +1,3 @@
+$kind: collection
+description: Registration, email verification, session, and password recovery. Run Register → Verify Email → Get Me first — that starts your session. Login / Refresh / Forgot / Reset are optional side-demos, safe to run any time after — they never end your session. Nothing here changes across re-runs except Register (see the guide's 'Re-running from scratch' section).
+order: 1000

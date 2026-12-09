@@ -1,0 +1,17 @@
+$kind: http-request
+name: 5. Grant / Revoke Premium
+description: |-
+  Directly flips premium (no payment) — handy to unlock folder 12 for a test user. Point `target_user_id` at yourself to test premium features. Audited as USER_PREMIUM_GRANTED/REVOKED.
+
+  Expected: 200.
+url: "{{base_url}}/admin/users/{{target_user_id}}/premium"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isPremium": true
+    }
+order: 5000

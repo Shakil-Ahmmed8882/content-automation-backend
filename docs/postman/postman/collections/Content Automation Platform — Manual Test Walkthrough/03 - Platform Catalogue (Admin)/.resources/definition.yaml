@@ -1,0 +1,12 @@
+$kind: collection
+description: |-
+  ⚠️ SETUP REQUIRED FIRST — these routes need an ADMIN. There's no admin-signup API yet, so promote your test user directly:
+
+  1. Make sure the app's Postgres + Redis are running and `npm run dev` is up.
+  2. In a terminal, from the content-automation-backend folder, run:
+     npm run admin:promote -- <the value currently in your test_email variable>
+     (default is: npm run admin:promote -- postman.tester@example.com)
+  3. You should see 'Promoted <email> to ADMIN.' — checkAuth re-reads the role from Postgres on every request, so your EXISTING session cookies (from 01 - Auth) immediately count as admin. No re-login needed.
+
+  Run 01 - Auth and the promote command before anything in this folder.
+order: 3000

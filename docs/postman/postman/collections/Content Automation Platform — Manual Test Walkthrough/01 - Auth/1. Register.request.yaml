@@ -1,0 +1,37 @@
+$kind: http-request
+description: |-
+  Starts registration. Creates NO user row yet — just an OTP in Redis + (because EXPOSE_OTP_IN_RESPONSE=true in .env) the OTP in this response's `data.otp`, captured automatically into the `otp` variable for the next request.
+
+  Expected: 200 the first time. 409 means `test_email` already has a verified account — see the Tests script output in the Postman Console (View > Show Postman Console) for what to do next.
+url: "{{base_url}}/auth/register"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Postman Tester",
+      "email": "{{test_email}}",
+      "password": "{{test_password}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Register returns 200 (new) or 409 (already exists)', function () {
+              pm.expect([200, 409]).to.include(pm.response.code);
+          });
+
+          if (pm.response.code === 200) {
+              var registerData = pm.response.json().data;
+              if (registerData.otp) {
+                  pm.collectionVariables.set('otp', registerData.otp);
+                  console.log('Captured OTP:', registerData.otp);
+              }
+          } else {
+              console.log('409: this email is already registered. If it is already VERIFIED, skip the next request (Verify Email) and run "4. Login" instead, then continue from "3. Get Me".');
+          }
+      })();
+    language: text/javascript
+order: 1000

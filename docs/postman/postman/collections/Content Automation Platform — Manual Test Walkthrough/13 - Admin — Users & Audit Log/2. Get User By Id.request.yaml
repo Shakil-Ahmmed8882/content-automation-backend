@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200 (safe projection) / 404 if missing."
+url: "{{base_url}}/admin/users/{{target_user_id}}"
+method: GET
+order: 2000

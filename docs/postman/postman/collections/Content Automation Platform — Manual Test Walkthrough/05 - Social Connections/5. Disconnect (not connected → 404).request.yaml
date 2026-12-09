@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 404 if you never completed a real LinkedIn connect above, or 200 (hard-deletes the connection, physically removing the encrypted tokens) if you did."
+url: "{{base_url}}/connections/linkedin"
+method: DELETE
+order: 5000

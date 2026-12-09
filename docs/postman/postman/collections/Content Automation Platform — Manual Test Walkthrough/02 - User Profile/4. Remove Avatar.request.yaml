@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200, `data.avatarUrl`/`avatarPublicId` are null. Safe to run even if you skipped the upload above (nothing to delete, just confirms the fields are already clear)."
+url: "{{base_url}}/users/me/avatar"
+method: DELETE
+order: 4000

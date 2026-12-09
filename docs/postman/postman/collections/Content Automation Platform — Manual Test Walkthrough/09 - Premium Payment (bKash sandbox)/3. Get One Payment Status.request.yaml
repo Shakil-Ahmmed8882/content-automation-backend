@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Owner-scoped status of one payment row.
+
+  Expected: 200 with `data.status` (PENDING → SUCCESS once verified; FAILED or CANCELLED on a failed/cancelled sandbox payment).
+url: "{{base_url}}/payments/{{payment_id}}"
+method: GET
+order: 3000

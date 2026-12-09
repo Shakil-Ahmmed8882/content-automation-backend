@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200 with an array (empty on a fresh account — you haven't connected anything). Tokens are NEVER included in this response by design."
+url: "{{base_url}}/connections"
+method: GET
+order: 1000

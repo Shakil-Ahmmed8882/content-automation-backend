@@ -1,0 +1,5 @@
+$kind: http-request
+description: 'Expected: 200. Includes `isPremium`, `providers` (e.g. ["CREDENTIALS"]), never a password/token.'
+url: "{{base_url}}/users/me"
+method: GET
+order: 1000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Admin user management + the audit log it writes. Requires ADMIN (SUPER_ADMIN for role changes).
+order: 14000

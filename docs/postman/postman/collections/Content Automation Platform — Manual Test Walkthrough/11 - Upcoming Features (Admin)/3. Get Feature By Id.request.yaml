@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200."
+url: "{{base_url}}/admin/upcoming-features/{{feature_id}}"
+method: GET
+order: 3000

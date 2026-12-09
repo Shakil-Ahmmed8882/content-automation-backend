@@ -1,0 +1,13 @@
+$kind: http-request
+description: "Expected: 200, `data.name` reflects the change. Only `name` is editable here — an `email` field in the body is silently ignored by design."
+url: "{{base_url}}/users/me"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "Postman Tester (Updated)"
+    }
+order: 2000

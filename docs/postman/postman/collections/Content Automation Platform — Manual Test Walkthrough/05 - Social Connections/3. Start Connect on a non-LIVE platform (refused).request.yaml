@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 404 (no such platform). To see the 'not LIVE' 400 path instead, first create a COMING_SOON platform via 03 - Platform Catalogue (Admin) ▸ Create Platform with `\"status\": \"COMING_SOON\"`, then call `/connections/<that key>/connect` — it returns 400 because only LIVE platforms are connectable."
+url: "{{base_url}}/connections/some-unknown-platform/connect"
+method: GET
+order: 3000

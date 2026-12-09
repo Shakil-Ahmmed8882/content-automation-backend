@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Expected: 200 with `data.authUrl` — the Facebook OAuth dialog URL (contains a `state=` anti-forgery token). `facebook` is a LIVE seeded platform, so connect is allowed.
+
+  ⏳ Real FACEBOOK_APP_ID/SECRET are configured, but the app's `pages_manage_posts`/`pages_read_engagement` permissions are still being finished on Facebook's side (see docs/credentials-setup-log.md) — opening this URL currently shows Facebook's 'Invalid Scopes' developer-only error instead of a real consent screen. Once resolved, opening it in a browser (logged into an account that administers a Facebook Page) shows a Page-picker if you administer more than one, or auto-selects if you only have one.
+url: "{{base_url}}/connections/facebook/connect"
+method: GET
+order: 1000

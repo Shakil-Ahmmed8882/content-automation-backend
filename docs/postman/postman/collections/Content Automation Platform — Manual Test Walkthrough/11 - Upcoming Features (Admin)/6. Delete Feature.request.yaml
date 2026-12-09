@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Hard delete (admin-managed catalogue, not soft-deleted). Expected: 200. Run this LAST in the folder."
+url: "{{base_url}}/admin/upcoming-features/{{feature_id}}"
+method: DELETE
+order: 6000

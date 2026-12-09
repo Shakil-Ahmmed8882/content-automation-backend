@@ -1,0 +1,16 @@
+$kind: http-request
+description: |-
+  Idempotent server-side re-verification. `paymentId` is auto-filled from the `payment_id` variable captured in request 1 — nothing to paste. On a completed sandbox payment this flips `user.isPremium` true.
+
+  Expected: 200. Backend is authoritative — premium is only granted after the gateway itself confirms success (never trusts a client-supplied status).
+url: "{{base_url}}/payments/verify"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "paymentId": "{{payment_id}}"
+    }
+order: 2000

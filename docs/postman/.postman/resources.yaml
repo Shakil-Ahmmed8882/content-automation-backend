@@ -1,0 +1,13 @@
+# Use this workspace to collaborate
+workspace:
+  id: 74414980-26ab-4349-86ce-acc50123b160
+
+cloudResources:
+  collections:
+    ../postman/collections/Content Automation Platform — Manual Test Walkthrough: 6aeb2bf2-d04b-4191-b3d0-096d0512f893
+
+# All resources in the `postman/` folder are automatically registered in Local View.
+# Point to additional files outside the `postman/` folder to register them individually. Example:
+#localResources:
+#  collections:
+#    - ../tests/E2E Test Collection/

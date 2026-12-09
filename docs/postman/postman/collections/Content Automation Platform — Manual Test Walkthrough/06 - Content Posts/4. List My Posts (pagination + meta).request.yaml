@@ -1,0 +1,29 @@
+$kind: http-request
+description: |-
+  Owner-scoped list of your non-deleted posts. Expected: 200 with `data` (an array) and `meta` = { page, limit, total, totalPages }. After requests 1–2 the total is at least 2. Only YOUR posts appear — never another user's (that isolation is asserted by the automated suite).
+
+  Tweak `page`/`limit` and add `&sort=title` or `&sort=-createdAt` to see sorting; `-` prefix = descending.
+url: "{{base_url}}/posts?page=1&limit=10"
+method: GET
+queryParams:
+  page: "1"
+  limit: "10"
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('200', function () { pm.response.to.have.status(200); });
+          var body = pm.response.json();
+          pm.test('Returns an array of posts', function () {
+              pm.expect(body.data).to.be.an('array');
+          });
+          pm.test('Pagination meta is present', function () {
+              pm.expect(body.meta).to.have.property('page');
+              pm.expect(body.meta).to.have.property('limit');
+              pm.expect(body.meta).to.have.property('total');
+              pm.expect(body.meta).to.have.property('totalPages');
+          });
+          console.log('Total posts for this user:', body.meta && body.meta.total);
+      })();
+    language: text/javascript
+order: 4000

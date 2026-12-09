@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Retries every FAILED publication in the execution at once. If none are failed, returns 400 ('no failed publications to retry').
+
+  Expected: 202 Accepted.
+url: "{{base_url}}/executions/{{execution_id}}/retry"
+method: POST
+order: 2000

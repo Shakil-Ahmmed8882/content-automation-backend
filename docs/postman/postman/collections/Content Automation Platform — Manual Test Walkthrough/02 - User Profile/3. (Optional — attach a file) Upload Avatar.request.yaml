@@ -1,0 +1,14 @@
+$kind: http-request
+description: |-
+  ⚠️ Click the 'avatar' row's 'Select Files' button and pick any small PNG/JPG from your computer — Postman can't auto-attach a file from a collection for security reasons.
+
+  Real Cloudinary credentials are configured for this project (see docs/credentials-setup-log.md) — this stores the image for real. Expected: 200, `data.avatarUrl`/`data.avatarPublicId` are set to a real Cloudinary URL/id.
+url: "{{base_url}}/users/me/avatar"
+method: PATCH
+body:
+  type: formdata
+  content:
+    - type: file
+      key: avatar
+      src: []
+order: 3000

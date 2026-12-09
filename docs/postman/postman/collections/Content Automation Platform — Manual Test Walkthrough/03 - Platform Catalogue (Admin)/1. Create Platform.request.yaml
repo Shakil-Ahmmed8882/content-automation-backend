@@ -1,0 +1,35 @@
+$kind: http-request
+description: |-
+  `key` uses Postman's built-in `{{$timestamp}}` dynamic variable so it's always unique — you can re-run this request as many times as you like without ever hitting a duplicate-key 409, unlike Register.
+
+  Expected: 201. If you get 403, your test user isn't ADMIN yet — see this folder's description.
+url: "{{base_url}}/admin/platforms"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "key": "postman-platform-{{$timestamp}}",
+      "name": "Postman Test Platform",
+      "status": "LIVE",
+      "sortOrder": 99,
+      "isActive": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Created (201)', function () { pm.response.to.have.status(201); });
+          if (pm.response.code === 201) {
+              var createData = pm.response.json().data;
+              pm.collectionVariables.set('platform_id', createData.id);
+              pm.collectionVariables.set('platform_key', createData.key);
+              console.log('Captured platform_id:', createData.id);
+          } else if (pm.response.code === 403) {
+              console.log('403 = your test_email is not ADMIN yet. Run the npm run admin:promote command in this folder\'s description first.');
+          }
+      })();
+    language: text/javascript
+order: 1000

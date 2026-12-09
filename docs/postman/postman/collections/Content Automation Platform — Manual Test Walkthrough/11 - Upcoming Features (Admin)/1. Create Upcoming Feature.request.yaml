@@ -1,0 +1,35 @@
+$kind: http-request
+description: |-
+  ADMIN only. `slug` must be lowercase letters/numbers/hyphens. `status` is one of the UpcomingFeatureStatus enum: COMING_SOON, IN_DEVELOPMENT, or PLANNED. Captures `feature_id` and `feature_slug`.
+
+  Expected: 201.
+url: "{{base_url}}/admin/upcoming-features"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "slug": "ai-scheduler-{{$timestamp}}",
+      "title": "AI Scheduler",
+      "shortDescription": "Auto-pick the best time to post",
+      "description": "Longer marketing copy for the feature.",
+      "status": "PLANNED",
+      "sortOrder": 1,
+      "isPremiumVisible": true
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Feature created (201)', function () { pm.response.to.have.status(201); });
+          if (pm.response.code === 201) {
+              var d = pm.response.json().data;
+              pm.collectionVariables.set('feature_id', d.id);
+              pm.collectionVariables.set('feature_slug', d.slug);
+              console.log('Captured feature_id:', d.id, '| slug:', d.slug);
+          }
+      })();
+    language: text/javascript
+order: 1000

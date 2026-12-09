@@ -1,0 +1,23 @@
+$kind: http-request
+description: |-
+  Starts a bKash SANDBOX payment for the premium upgrade. Amount/currency come from server config — you send no body.
+
+  Expected: 201 with `data.paymentId` (your **local** payment row id — the only id you ever need; the bKash gateway's own session id is stored server-side and never returned to the client) and `data.redirectUrl` (open this in a browser to complete the sandbox payment). The Tests script captures `data.paymentId` into `payment_id` automatically — nothing to paste by hand. NOTE: needs valid BKASH_* sandbox creds in `.env`; without them this returns a gateway error.
+url: "{{base_url}}/payments/create"
+method: POST
+headers:
+  Content-Type: application/json
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Payment initiated (201)', function () { pm.response.to.have.status(201); });
+          if (pm.response.code === 201) {
+              var d = pm.response.json().data;
+              if (d.paymentId) pm.collectionVariables.set('payment_id', d.paymentId);
+              console.log('Captured payment_id:', d.paymentId);
+              console.log('Open this URL in a browser to complete the sandbox payment:', d.redirectUrl);
+          }
+      })();
+    language: text/javascript
+order: 1000

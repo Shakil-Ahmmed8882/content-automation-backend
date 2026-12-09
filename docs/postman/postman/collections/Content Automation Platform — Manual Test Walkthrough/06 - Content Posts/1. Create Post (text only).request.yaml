@@ -1,0 +1,36 @@
+$kind: http-request
+description: |-
+  Creates a text post with no image. The body here is JSON — the endpoint accepts either JSON or multipart/form-data; you only need multipart when you're actually attaching an image (request 3).
+
+  Expected: 201. `data.imageUrl`/`data.imagePublicId` are null, `data.isDeleted` is false, and `data.userId` is you. The Tests script saves `data.id` into the `post_id` variable for every request below.
+url: "{{base_url}}/posts"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "My First Post",
+      "content": "Hello from Postman — post #{{$timestamp}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Post created (201)', function () { pm.response.to.have.status(201); });
+          if (pm.response.code === 201) {
+              var post = pm.response.json().data;
+              pm.collectionVariables.set('post_id', post.id);
+              console.log('Captured post_id:', post.id);
+              pm.test('No image on a text-only post', function () {
+                  pm.expect(post.imageUrl).to.be.null;
+                  pm.expect(post.imagePublicId).to.be.null;
+              });
+              pm.test('Not soft-deleted on creation', function () {
+                  pm.expect(post.isDeleted).to.eql(false);
+              });
+          }
+      })();
+    language: text/javascript
+order: 1000

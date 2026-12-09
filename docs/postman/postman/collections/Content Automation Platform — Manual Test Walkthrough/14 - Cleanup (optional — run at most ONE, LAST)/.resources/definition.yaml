@@ -1,0 +1,9 @@
+$kind: collection
+description: |-
+  ⚠️ These are two ALTERNATIVE endings, not a sequence — run at most one, only once you're completely done testing everything above:
+
+  • '1. Delete My Account' — ends the session AND soft-deletes the user (it clears cookies itself as a side effect, so it must come first in this folder's order if you ever run both).
+  • '2. Logout' — ends the session only, keeps the user for later. Running this FIRST would make Delete My Account 401 (no session left) — that's why Logout is listed second here, as a fallback if you decide not to delete.
+
+  Most of the time you'll run neither and just leave your test data in place for next time.
+order: 15000

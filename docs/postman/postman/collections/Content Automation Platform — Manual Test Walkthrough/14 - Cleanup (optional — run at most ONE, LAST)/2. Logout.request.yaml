@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Only run this if you did NOT run '1. Delete My Account' (that request already clears cookies). Clears your session cookies, keeps the user/account intact for a future run. Expected: 200. Re-run '4. (Optional) Login' under 01 - Auth if you want to keep testing afterward."
+url: "{{base_url}}/auth/logout"
+method: POST
+order: 2000

@@ -1,0 +1,13 @@
+$kind: http-request
+description: "Expected: 200, `data.isActive` is now false. The record is NOT deleted (run '2. List All Platforms' again to confirm it's still there) — only hidden from the public active list, which is exactly what the next folder proves."
+url: "{{base_url}}/admin/platforms/{{platform_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "isActive": false
+    }
+order: 6000

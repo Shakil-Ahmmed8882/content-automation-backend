@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Requires an active session — run 01 - Auth first.
+
+  ✅ Real LinkedIn OAuth credentials are configured for this project (see docs/credentials-setup-log.md) and verified end-to-end — opening the authUrl from request 2 in a real browser and clicking Allow genuinely connects your account. ⏳ Facebook credentials are also configured (App ID/Secret + redirect URI), but the app's Page permissions (`pages_manage_posts`, `pages_read_engagement`) are still being finished on Facebook's side — see folder 05b.
+
+  What you can verify by hand below regardless: the endpoints exist, are session-guarded, gate on LIVE platforms, issue an OAuth URL + anti-forgery state, reject a forged callback, and enforce ownership on disconnect. The token encryption / storage / Page-selection behavior is also fully covered by the automated suite (tests/e2e/social-connections.e2e.test.ts).
+order: 5000

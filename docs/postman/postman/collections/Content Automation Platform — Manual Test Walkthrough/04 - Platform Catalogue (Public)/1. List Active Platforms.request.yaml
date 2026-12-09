@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Expected: 200, an array of ONLY active platforms ordered by sortOrder — includes the seeded `linkedin`/`facebook`, but NOT the platform you retired in the previous folder (and not any platform you created with `isActive: false`, if you tried that in step 1's List-All)."
+url: "{{base_url}}/platforms"
+method: GET
+order: 1000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Requires only a logged-in session (any role) — run 01 - Auth first. Best run AFTER '03 - Platform Catalogue (Admin)' so you can see your retired test platform correctly excluded.
+order: 4000

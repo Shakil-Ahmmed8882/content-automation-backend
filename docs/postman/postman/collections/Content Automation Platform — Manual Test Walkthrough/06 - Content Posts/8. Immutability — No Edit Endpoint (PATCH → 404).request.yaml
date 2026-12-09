@@ -1,0 +1,20 @@
+$kind: http-request
+description: "Posts are immutable by design (spec: 'Posts are immutable after creation') so publishing history stays faithful — there is deliberately NO PATCH or PUT route on a post. Expected: 404 (route not found). Try the same URL with PUT if you like — same 404."
+url: "{{base_url}}/posts/{{post_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "content": "trying to change it"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('No edit route exists (404)', function () { pm.response.to.have.status(404); });
+      })();
+    language: text/javascript
+order: 8000

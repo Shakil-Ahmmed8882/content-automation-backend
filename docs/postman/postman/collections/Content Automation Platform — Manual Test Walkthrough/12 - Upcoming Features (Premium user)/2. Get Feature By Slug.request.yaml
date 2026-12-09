@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Premium-gated detail by slug. Expected: 200 (premium) / 403 (non-premium) / 404 (unknown slug)."
+url: "{{base_url}}/upcoming-features/{{feature_slug}}"
+method: GET
+order: 2000

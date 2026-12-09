@@ -1,0 +1,16 @@
+$kind: http-request
+description: |-
+  SUPER_ADMIN only (an ADMIN gets 403 — they can't escalate roles). `role` is USER/ADMIN/SUPER_ADMIN. Audited as USER_ROLE_CHANGED.
+
+  Expected: 200 as SUPER_ADMIN, 403 as ADMIN.
+url: "{{base_url}}/admin/users/{{target_user_id}}/role"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "role": "ADMIN"
+    }
+order: 4000

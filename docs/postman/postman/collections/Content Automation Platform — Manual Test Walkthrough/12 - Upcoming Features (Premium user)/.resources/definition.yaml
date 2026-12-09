@@ -1,0 +1,3 @@
+$kind: collection
+description: The premium-user-facing side of the same catalogue. Needs isPremium = true on your account.
+order: 13000

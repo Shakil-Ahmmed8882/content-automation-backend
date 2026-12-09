@@ -1,0 +1,8 @@
+$kind: http-request
+description: |-
+  Retries a single FAILED publication (id captured in folder 07 req 3). Only FAILED ones are retryable — retrying a SUCCESS one returns 400/409.
+
+  Expected: 202 Accepted (worker re-runs it in the background).
+url: "{{base_url}}/publications/{{publication_id}}/retry"
+method: POST
+order: 1000

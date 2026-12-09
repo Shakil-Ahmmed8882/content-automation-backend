@@ -1,0 +1,22 @@
+$kind: collection
+description: |-
+  Sequential, self-chaining walkthrough for every module implemented so far (all 12 planned OpenSpec changes): Auth, User Profile, Platform Catalogue (admin + public), Social Connections (LinkedIn + Facebook), Content Posts, Publishing & Execution, Retry, Premium Payment (bKash sandbox), Payment History, Upcoming Features (admin + premium user), and Admin Users/Audit Log. Run folders top to bottom, request by request, inside each folder. See docs/manual-testing-guide.md for the full step-by-step instructions and docs/credentials-setup-log.md for how the third-party credentials (Cloudinary, LinkedIn, Facebook, SMTP) were configured — this file is the companion collection to import.
+
+  Everything a later request needs (OTP, user id, platform id, session cookies) is captured automatically by each request's Tests script into collection variables — you never need to copy/paste a value by hand. The only things you might edit yourself are the `test_email`/`test_password` variables (Variables tab), and only if you're re-running the whole thing from scratch.
+variables:
+  base_url: https://content-automation-backend-jwpw.onrender.com/api/v1
+  test_email: postman.tester@example.com
+  test_password: TestPassword123!
+  new_password: NewPassword456!
+  otp: ""
+  reset_otp: ""
+  user_id: ""
+  platform_id: ""
+  platform_key: ""
+  post_id: ""
+  execution_id: ""
+  publication_id: ""
+  payment_id: ""
+  feature_id: ""
+  feature_slug: ""
+  target_user_id: ""

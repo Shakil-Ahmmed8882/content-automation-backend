@@ -1,0 +1,19 @@
+$kind: http-request
+description: "Case-insensitive search over content + title. Expected: 200, and at least the post you created in request 2 ('unicorns are magical …') comes back. Search is combined with the same pagination/meta as request 4."
+url: "{{base_url}}/posts?search=unicorn"
+method: GET
+queryParams:
+  search: unicorn
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('200', function () { pm.response.to.have.status(200); });
+          var body = pm.response.json();
+          pm.test('Finds the unicorn post from request 2', function () {
+              pm.expect(body.data.length).to.be.above(0);
+              pm.expect((body.data[0].content || '').toLowerCase()).to.include('unicorn');
+          });
+      })();
+    language: text/javascript
+order: 5000

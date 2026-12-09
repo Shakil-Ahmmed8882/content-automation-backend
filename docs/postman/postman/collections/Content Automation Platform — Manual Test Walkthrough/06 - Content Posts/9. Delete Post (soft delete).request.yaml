@@ -1,0 +1,12 @@
+$kind: http-request
+description: "Soft-deletes the post from request 1: it's marked deleted and removed from your list, but the row is retained so publishing history that references it stays readable. Expected: 200. You can only delete your own post — deleting someone else's returns 404 (automated suite)."
+url: "{{base_url}}/posts/{{post_id}}"
+method: DELETE
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Deleted (200)', function () { pm.response.to.have.status(200); });
+      })();
+    language: text/javascript
+order: 9000

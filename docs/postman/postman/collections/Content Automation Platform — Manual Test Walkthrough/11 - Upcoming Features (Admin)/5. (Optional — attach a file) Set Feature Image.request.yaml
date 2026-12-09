@@ -1,0 +1,5 @@
+$kind: http-request
+description: "multipart/form-data with a single `image` file field. In Postman: Body → form-data → key `image` (type File) and attach a small PNG/JPG. Real Cloudinary credentials are configured for this project — expected: 200 with `data.imageUrl`/`data.imagePublicId` set."
+url: "{{base_url}}/admin/upcoming-features/{{feature_id}}/image"
+method: PATCH
+order: 5000

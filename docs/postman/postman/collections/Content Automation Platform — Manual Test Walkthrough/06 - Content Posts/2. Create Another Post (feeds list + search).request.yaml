@@ -1,0 +1,20 @@
+$kind: http-request
+description: "A second post whose content contains the word 'unicorns', so request 5 (Search) has a deterministic hit and request 4 (List) shows a total of at least 2. Expected: 201."
+url: "{{base_url}}/posts"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "content": "unicorns are magical — {{$timestamp}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Second post created (201)', function () { pm.response.to.have.status(201); });
+      })();
+    language: text/javascript
+order: 2000

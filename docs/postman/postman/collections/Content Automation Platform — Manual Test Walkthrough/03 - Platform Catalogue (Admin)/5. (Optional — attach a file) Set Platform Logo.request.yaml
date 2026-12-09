@@ -1,0 +1,11 @@
+$kind: http-request
+description: "⚠️ Click the 'logo' row's 'Select Files' button and pick any small PNG/JPG. Real Cloudinary credentials are configured for this project (same as the avatar upload) — expected: 200, `data.logoUrl`/`data.logoPublicId` are set; replacing an existing logo deletes the previous asset (best-effort)."
+url: "{{base_url}}/admin/platforms/{{platform_id}}/logo"
+method: PATCH
+body:
+  type: formdata
+  content:
+    - type: file
+      key: logo
+      src: []
+order: 5000

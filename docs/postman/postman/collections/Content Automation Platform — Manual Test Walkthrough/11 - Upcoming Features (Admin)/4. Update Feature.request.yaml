@@ -1,0 +1,14 @@
+$kind: http-request
+description: "Partial update. Expected: 200."
+url: "{{base_url}}/admin/upcoming-features/{{feature_id}}"
+method: PATCH
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "title": "AI Scheduler (v2)",
+      "status": "IN_DEVELOPMENT"
+    }
+order: 4000

@@ -1,0 +1,3 @@
+$kind: collection
+description: Retry endpoints. Only meaningful after an execution has FAILED publications.
+order: 9000

@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Rotates the session using the httpOnly refreshToken cookie (sent automatically). Safe to run any time. Expected: 200."
+url: "{{base_url}}/auth/refresh-token"
+method: POST
+order: 5000

@@ -1,0 +1,28 @@
+$kind: http-request
+description: |-
+  Kicks off a background publish of `post_id` to the given platform key(s). The platform must be LIVE **and** you must have a social connection for it (folder 05). Without a connection the service refuses (400).
+
+  Expected on success: 202 Accepted with `data.executionId` and `data.status = PENDING`. The Tests script saves `data.executionId` into `execution_id`. Real posting to LinkedIn/Facebook only happens if you completed real OAuth; otherwise the execution will move to FAILED — inspect it in the next requests.
+url: "{{base_url}}/posts/{{post_id}}/publish"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "platforms": ["{{platform_key}}"]
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Publish accepted (202)', function () { pm.expect(pm.response.code).to.eql(202); });
+          if (pm.response.code === 202) {
+              var d = pm.response.json().data;
+              pm.collectionVariables.set('execution_id', d.executionId);
+              console.log('Captured execution_id:', d.executionId, '| status:', d.status);
+          }
+      })();
+    language: text/javascript
+order: 1000

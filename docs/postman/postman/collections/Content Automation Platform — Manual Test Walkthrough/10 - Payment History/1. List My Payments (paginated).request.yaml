@@ -1,0 +1,11 @@
+$kind: http-request
+description: |-
+  Owner-scoped payment history, newest first. Filter with `?status=PENDING|SUCCESS|FAILED|CANCELLED`.
+
+  Expected: 200 with `data` array + `meta`.
+url: "{{base_url}}/payments?page=1&limit=10"
+method: GET
+queryParams:
+  page: "1"
+  limit: "10"
+order: 1000

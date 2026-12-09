@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Only meaningful right after a real browser redirect from request 1 leaves a Page-selection stash in Redis. Expected: 200 with the Pages you administer (no tokens), or 400 ('No Facebook Page selection in progress') if you call it cold, as you would here without completing request 1 in a browser first."
+url: "{{base_url}}/connections/facebook/pages"
+method: GET
+order: 2000

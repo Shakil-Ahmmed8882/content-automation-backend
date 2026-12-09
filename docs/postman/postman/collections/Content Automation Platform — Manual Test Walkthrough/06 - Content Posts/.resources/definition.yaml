@@ -1,0 +1,8 @@
+$kind: collection
+description: |-
+  Requires an active session — run 01 - Auth (Register → Verify Email → Get Me) first. This is the content CRUD you asked to verify (OpenSpec change: add-content-posts): create a post (text + one optional image), list with pagination + search, get one, soft-delete, and confirm posts are immutable.
+
+  Run 1 → 10 in order. Everything a later request needs (the created post id) is captured automatically into the `post_id` variable — no copy/paste.
+
+  ⚠️ What's fully checkable by hand here: create (text-only), list + meta, search, get-by-id, empty-content rejection, no-edit-endpoint (immutability), soft-delete, and gone-after-delete. The live IMAGE upload (request 3) needs real CLOUDINARY_* creds — this repo's .env has them empty (same as avatar/logo), so that one request is OPTIONAL and will 500 without them; that's expected, not a bug. Cross-user isolation (one user can't read or delete another's posts) can't be shown with a single session — it's proven by the automated suite (tests/e2e/content-posts.e2e.test.ts).
+order: 7000

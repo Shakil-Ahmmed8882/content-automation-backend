@@ -1,0 +1,3 @@
+$kind: collection
+description: Admin CRUD for the premium 'upcoming features' catalogue. Requires an ADMIN/SUPER_ADMIN session — see the guide's 'Becoming an admin' note.
+order: 12000

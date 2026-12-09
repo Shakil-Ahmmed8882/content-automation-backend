@@ -1,0 +1,85 @@
+- generic [ref=e1]:
+  - link "Skip to content" [ref=e2] [cursor=pointer]:
+    - /url: "#main"
+  - generic [ref=e6]:
+    - generic [ref=e8]:
+      - navigation "Sidebar":
+        - generic:
+          - generic:
+            - generic:
+              - button "Open sidebar"
+        - generic:
+          - generic:
+            - link "New chat":
+              - /url: /
+          - generic:
+            - button "Search chats"
+          - generic:
+            - link "Images":
+              - /url: /images
+        - generic:
+          - generic:
+            - button "Open profile menu"
+      - generic [ref=e9]:
+        - heading "Chat history" [level=2] [ref=e10]
+        - navigation "Chat history" [ref=e12]:
+          - generic [ref=e15]:
+            - link "Home" [ref=e16] [cursor=pointer]:
+              - /url: /
+            - generic [ref=e19]:
+              - button "Search chats" [ref=e20] [cursor=pointer]
+              - button "Close sidebar" [expanded] [ref=e23]
+          - list [ref=e27]:
+            - listitem [ref=e28]:
+              - link "New chat Control Shift O" [ref=e29] [cursor=pointer]:
+                - /url: /
+                - generic [ref=e30]: New chat
+                - generic [ref=e38]:
+                  - generic "Control" [ref=e39]:
+                    - generic [ref=e40]: Ctrl
+                    - text: +
+                  - generic "Shift" [ref=e41]: +
+                  - generic [ref=e43]: O
+            - listitem
+          - link "Images" [ref=e45] [cursor=pointer]:
+            - /url: /images
+          - generic [ref=e52]:
+            - link "Plugins" [ref=e53] [cursor=pointer]:
+              - /url: /plugins
+            - generic [ref=e60] [cursor=pointer]: Deep research
+          - generic [ref=e67]:
+            - link "See plans and pricing" [ref=e68] [cursor=pointer]:
+              - /url: https://openai.com/chatgpt/pricing/
+            - generic [ref=e76] [cursor=pointer]: Settings
+            - generic [ref=e80] [cursor=pointer]: Help
+          - generic [ref=e90]:
+            - generic [ref=e91]:
+              - paragraph [ref=e92]: Get responses tailored to you
+              - paragraph [ref=e93]: Log in to get answers based on saved chats, plus create images and upload files.
+            - button "Log in" [ref=e95] [cursor=pointer]
+    - generic [ref=e99]:
+      - generic [ref=e100]:
+        - banner:
+          - button "Model selector" [ref=e102] [cursor=pointer]:
+            - generic [ref=e103]: ChatGPT
+          - generic [ref=e111]:
+            - button "Log in" [ref=e112] [cursor=pointer]
+            - button "Sign up for free" [ref=e114] [cursor=pointer]
+      - main [ref=e117]:
+        - generic [ref=e119]:
+          - generic:
+            - generic:
+              - generic:
+                - button [aria-hidden]
+            - generic [ref=e123]:
+              - generic [ref=e127]:
+                - button "Add files and more" [ref=e130] [cursor=pointer]
+                - textbox "Chat with ChatGPT" [active] [ref=e133]:
+                  - paragraph [ref=e134]: Message ChatGPT
+                - generic [ref=e136]:
+                  - button "Start dictation" [ref=e138] [cursor=pointer]
+                  - button "Start Voice" [ref=e141] [cursor=pointer]
+              - button [aria-hidden] [ref=e145]
+              - button [aria-hidden] [ref=e146]
+  - alert [ref=e147]
+  - status [ref=e148]

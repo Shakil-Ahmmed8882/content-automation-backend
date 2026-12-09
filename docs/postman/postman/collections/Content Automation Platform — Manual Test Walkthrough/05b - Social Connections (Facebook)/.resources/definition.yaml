@@ -1,0 +1,3 @@
+$kind: collection
+description: Same session requirement as 05. Split out because Facebook's connect is a two-step flow (user token → pick a Page) that needs a real browser redirect, unlike LinkedIn's single step.
+order: 6000

@@ -1,0 +1,33 @@
+$kind: http-request
+description: |-
+  Completes registration using the `otp` captured by the previous request, creates the user, and logs you in (sets httpOnly `accessToken`/`refreshToken` cookies — Postman's cookie jar stores and resends these automatically on every request that follows, no manual header needed).
+
+  Expected: 201, with the created user in `data` (no password ever included). If this 400s with 'expired', the OTP is more than 5 minutes old — re-run '1. Register' to get a fresh one.
+url: "{{base_url}}/auth/verify-email"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "email": "{{test_email}}",
+      "otp": "{{otp}}"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Email verified (201)', function () {
+              pm.response.to.have.status(201);
+          });
+
+          if (pm.response.code === 201) {
+              var verifyData = pm.response.json().data;
+              pm.collectionVariables.set('user_id', verifyData.id);
+              console.log('Captured user_id:', verifyData.id);
+              console.log('Session cookies (accessToken/refreshToken) are now set — Postman will resend them automatically on every request below.');
+          }
+      })();
+    language: text/javascript
+order: 2000

@@ -1,0 +1,23 @@
+$kind: http-request
+description: |-
+  Full detail for one execution: the published content plus each platform's `status`, `externalPostUrl` on success, the latest sanitized failure reason, and a `retryable` flag. The Tests script captures the first FAILED (or first) publication's id into `publication_id` for the retry folder.
+
+  Expected: 200.
+url: "{{base_url}}/executions/{{execution_id}}"
+method: GET
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          pm.test('Execution fetched (200)', function () { pm.response.to.have.status(200); });
+          if (pm.response.code === 200) {
+              var pubs = pm.response.json().data.publications || [];
+              var target = pubs.find(function (p) { return p.status === 'FAILED'; }) || pubs[0];
+              if (target) {
+                  pm.collectionVariables.set('publication_id', target.id);
+                  console.log('Captured publication_id:', target.id, '| status:', target.status);
+              }
+          }
+      })();
+    language: text/javascript
+order: 3000

@@ -1,0 +1,37 @@
+$kind: http-request
+description: |-
+  ⚠️ Click the 'image' row's 'Select Files' button and pick any small PNG/JPG — Postman can't auto-attach a file from an imported collection.
+
+  Real Cloudinary credentials are configured for this project — attaching a file stores it for real. Expected: 201 with `data.imageUrl`/`data.imagePublicId` set when a file is attached, or 201 with both null if you skip attaching one (the 'without image' path, requests 1–2, already proves post creation either way).
+url: "{{base_url}}/posts"
+method: POST
+body:
+  type: formdata
+  content:
+    - type: text
+      key: content
+      value: Post with an image
+    - type: file
+      key: image
+      src: []
+scripts:
+  - type: afterResponse
+    code: |-
+      (function () {
+          // Two valid outcomes, so this folder stays green however you run it:
+          //   201 + imageUrl set   -> a file was attached and stored for real (Cloudinary is configured).
+          //   201 + imageUrl null  -> no file attached (the collection default / Newman) -> created as a text post.
+          pm.test('Post created (201)', function () {
+              pm.response.to.have.status(201);
+          });
+          if (pm.response.code === 201) {
+              var post = pm.response.json().data;
+              if (post.imageUrl) {
+                  console.log('Image stored on the post:', post.imageUrl);
+              } else {
+                  console.log('No file was attached — created as a text post. To exercise the image path, attach a PNG/JPG in Body > form-data (image row > Select Files).');
+              }
+          }
+      })();
+    language: text/javascript
+order: 3000

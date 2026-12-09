@@ -1,0 +1,5 @@
+$kind: http-request
+description: "Confirms the session from step 2 works. Expected: 200 with your user profile. If you get 401 here, the cookies weren't sent — check Postman's cookie jar (bottom of the response panel > Cookies) has entries for localhost."
+url: "{{base_url}}/auth/me"
+method: GET
+order: 3000

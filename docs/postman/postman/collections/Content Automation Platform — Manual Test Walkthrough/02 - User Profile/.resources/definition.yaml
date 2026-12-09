@@ -1,0 +1,3 @@
+$kind: collection
+description: Requires an active session — run 01 - Auth (Register → Verify Email → Get Me) first.
+order: 2000
