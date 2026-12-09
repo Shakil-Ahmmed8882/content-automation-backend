@@ -42,7 +42,7 @@ model Publication {
   connection SocialConnection?    @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   attempts   PublicationAttempt[]
 
-  @@unique([executionId, platformId])
+  @@unique([executionId, connectionId])
   @@index([executionId])
   @@map("publications")
 }
@@ -53,6 +53,7 @@ model PublicationAttempt {
   attemptNumber   Int // 1 = first publish (not just retries); retryCount is derived
   status          AttemptStatus
   errorMessage    String?
+  errorCode       String?
   externalPostId  String?
   externalPostUrl String?
   startedAt       DateTime?

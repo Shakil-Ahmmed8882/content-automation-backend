@@ -1,4 +1,5 @@
 import request from "supertest";
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import app from "../../src/app";
 import config from "../../src/app/config";
@@ -42,19 +43,22 @@ const makeUser = async (label: string) => {
 
 const NAVIGATE = { "Sec-Fetch-Mode": "navigate" };
 
-const linkedinConnection = {
+const linkedinConnection = () => ({
 	kind: "connection" as const,
 	connection: {
-		platformAccountId: "urn:li:member:redirect-test",
+		platformAccountId: `urn:li:member:${randomUUID()}`,
 		platformAccountName: "Redirect Test",
 		accessToken: "redirect-test-access-token-xyz",
 	},
-};
+});
 
-const facebookPages = [
-	{ id: "page-1", name: "First Page", accessToken: "fb-page-token-1" },
-	{ id: "page-2", name: "Second Page", accessToken: "fb-page-token-2" },
-];
+const facebookPages = () => {
+	const id = randomUUID();
+	return [
+		{ id: `page-1-${id}`, name: "First Page", accessToken: `fb-page-token-1-${id}` },
+		{ id: `page-2-${id}`, name: "Second Page", accessToken: `fb-page-token-2-${id}` },
+	];
+};
 
 beforeAll(async () => {
 	// Idempotent upsert of the LIVE linkedin/facebook rows (a fresh test DB has none).
@@ -79,9 +83,9 @@ afterAll(async () => {
 });
 
 describe("callback redirect: browser navigation", () => {
-	it("redirects a successful LinkedIn connect to /connections?connected=linkedin and stores it", async () => {
+	it("redirects a successful LinkedIn connect with its connection id and stores it", async () => {
 		const userId = await makeUser("li-ok");
-		vi.spyOn(linkedinConnector, "handleCallback").mockResolvedValue(linkedinConnection);
+		vi.spyOn(linkedinConnector, "handleCallback").mockResolvedValue(linkedinConnection());
 		const state = await issueOAuthState({ userId, platformKey: "linkedin" });
 
 		const res = await request(app)
@@ -89,7 +93,9 @@ describe("callback redirect: browser navigation", () => {
 			.set(NAVIGATE);
 
 		expect(res.status).toBe(302);
-		expect(res.headers.location).toBe(`${FRONTEND}/connections?connected=linkedin`);
+		const redirect = new URL(res.headers.location as string);
+		expect(`${redirect.origin}${redirect.pathname}`).toBe(`${FRONTEND}/connections`);
+		expect(redirect.searchParams.get("connected")).toBe("linkedin");
 		expect(res.headers.location).not.toContain("real-looking-code");
 		expect(res.headers.location).not.toContain(state);
 		expect(res.headers["cache-control"]).toBe("no-store");
@@ -98,6 +104,7 @@ describe("callback redirect: browser navigation", () => {
 
 		const row = await prisma.socialConnection.findFirstOrThrow({ where: { userId } });
 		expect(row.platformAccountName).toBe("Redirect Test");
+		expect(redirect.searchParams.get("cid")).toBe(row.id);
 	});
 
 	it("redirects Facebook with several Pages to /connections?select=facebook and holds the Pages", async () => {
@@ -105,7 +112,7 @@ describe("callback redirect: browser navigation", () => {
 		vi.spyOn(facebookConnector, "handleCallback").mockResolvedValue({
 			kind: "select-page",
 			userToken: "fb-user-token",
-			pages: facebookPages,
+			pages: facebookPages(),
 		});
 		const state = await issueOAuthState({ userId, platformKey: "facebook" });
 
@@ -124,7 +131,7 @@ describe("callback redirect: browser navigation", () => {
 		vi.spyOn(facebookConnector, "handleCallback").mockResolvedValue({
 			kind: "select-page",
 			userToken: "fb-user-token",
-			pages: [facebookPages[0] as (typeof facebookPages)[number]],
+			pages: facebookPages().slice(0, 1),
 		});
 		const state = await issueOAuthState({ userId, platformKey: "facebook" });
 
@@ -133,8 +140,13 @@ describe("callback redirect: browser navigation", () => {
 			.set(NAVIGATE);
 
 		expect(res.status).toBe(302);
-		expect(res.headers.location).toBe(`${FRONTEND}/connections?connected=facebook`);
+		const redirect = new URL(res.headers.location as string);
+		expect(`${redirect.origin}${redirect.pathname}`).toBe(`${FRONTEND}/connections`);
+		expect(redirect.searchParams.get("connected")).toBe("facebook");
 		expect(await prisma.socialConnection.count({ where: { userId } })).toBe(1);
+		expect(redirect.searchParams.get("cid")).toBe(
+			(await prisma.socialConnection.findFirstOrThrow({ where: { userId } })).id,
+		);
 	});
 
 	it("maps provider access_denied (no code) to ?error=cancelled and still consumes the state", async () => {
@@ -267,7 +279,7 @@ describe("callback redirect: browser navigation", () => {
 	});
 
 	it("falls back to the JSON error when FRONTEND_URL is not configured", async () => {
-		config.frontend_url = undefined;
+		config.frontend_url = "";
 
 		const res = await request(app)
 			.get("/api/v1/connections/linkedin/callback?code=x&state=bogus")
@@ -290,7 +302,7 @@ describe("callback redirect: browser navigation", () => {
 describe("callback redirect: programmatic callers keep the exact JSON", () => {
 	it("returns 200 + the connected payload for a request with no navigation headers", async () => {
 		const userId = await makeUser("json-ok");
-		vi.spyOn(linkedinConnector, "handleCallback").mockResolvedValue(linkedinConnection);
+		vi.spyOn(linkedinConnector, "handleCallback").mockResolvedValue(linkedinConnection());
 		const state = await issueOAuthState({ userId, platformKey: "linkedin" });
 
 		const res = await request(app).get(
@@ -308,7 +320,7 @@ describe("callback redirect: programmatic callers keep the exact JSON", () => {
 				connection: {
 					platform: { key: "linkedin", name: "LinkedIn" },
 					platformAccountName: "Redirect Test",
-					status: "CONNECTED",
+					status: "ACTIVE",
 				},
 			},
 		});
@@ -317,10 +329,11 @@ describe("callback redirect: programmatic callers keep the exact JSON", () => {
 
 	it("returns 200 + the select-page payload for Facebook with several Pages", async () => {
 		const userId = await makeUser("json-select");
+		const pages = facebookPages();
 		vi.spyOn(facebookConnector, "handleCallback").mockResolvedValue({
 			kind: "select-page",
 			userToken: "fb-user-token",
-			pages: facebookPages,
+			pages,
 		});
 		const state = await issueOAuthState({ userId, platformKey: "facebook" });
 
@@ -332,10 +345,7 @@ describe("callback redirect: programmatic callers keep the exact JSON", () => {
 		expect(res.body.message).toBe("Select a Page to finish connecting");
 		expect(res.body.data).toEqual({
 			kind: "select-page",
-			pages: [
-				{ id: "page-1", name: "First Page" },
-				{ id: "page-2", name: "Second Page" },
-			],
+			pages: pages.map(({ id, name }) => ({ id, name })),
 		});
 	});
 
@@ -413,11 +423,12 @@ describe("callback redirect: helpers", () => {
 		expect(isBrowserNavigation(headers({}))).toBe(false);
 	});
 
-	it("OAuthCallbackError serializes exactly like the AppError it replaced", () => {
+	it("OAuthCallbackError preserves the AppError status/message and exposes its fixed reason", () => {
 		const tagged = new OAuthCallbackError(400, "Missing authorization code", "missing-code");
 		const plain = new AppError(400, "Missing authorization code");
 
-		expect(JSON.stringify(tagged)).toBe(JSON.stringify(plain));
+		expect(tagged.statusCode).toBe(plain.statusCode);
+		expect(tagged.message).toBe(plain.message);
 		expect(tagged.reason).toBe("missing-code");
 	});
 

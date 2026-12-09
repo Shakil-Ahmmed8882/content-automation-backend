@@ -52,6 +52,16 @@
 			"type": "string"
 		},
 		{
+			"key": "connection_id",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "confirmation_code",
+			"value": "",
+			"type": "string"
+		},
+		{
 			"key": "post_id",
 			"value": "",
 			"type": "string"
@@ -1453,7 +1463,46 @@
 			"description": "Admin user management + the audit log it writes. Requires ADMIN (SUPER_ADMIN for role changes)."
 		},
 		{
-			"name": "14 - Cleanup (optional — run at most ONE, LAST)",
+			"name": "14 - Multi-user social connections (P1-P4)",
+			"description": "Use after signing in. OAuth provider calls are initiated by the app; these requests cover owner-scoped connection management, multi-Page selection, explicit publish targets, and Meta callback shapes.",
+			"item": [
+				{
+					"name": "Check connection",
+					"request": { "method": "POST", "header": [], "url": "{{base_url}}/connections/{{connection_id}}/check", "description": "Owner-scoped provider verification; returns safe connection status only." }
+				},
+				{
+					"name": "Make connection default",
+					"request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"isDefault\": true\n}", "options": { "raw": { "language": "json" } } }, "url": "{{base_url}}/connections/{{connection_id}}" }
+				},
+				{
+					"name": "Disconnect one connection",
+					"request": { "method": "DELETE", "header": [], "url": "{{base_url}}/connections/{{connection_id}}", "description": "Hard-deletes only the authenticated user's connection. Legacy DELETE /connections/:platform still removes all rows for that provider." }
+				},
+				{
+					"name": "Select multiple Facebook Pages",
+					"request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"pageIds\": [\"PAGE_ID_1\", \"PAGE_ID_2\"]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{base_url}}/connections/facebook/select-page", "description": "Requires a live OAuth Page-selection stash. Legacy {pageId} is also accepted." }
+				},
+				{
+					"name": "Publish to explicit connections",
+					"request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }], "body": { "mode": "raw", "raw": "{\n  \"targets\": [\n    { \"platformKey\": \"linkedin\", \"connectionId\": \"{{connection_id}}\" }\n  ]\n}", "options": { "raw": { "language": "json" } } }, "url": "{{base_url}}/posts/{{post_id}}/publish", "description": "Targets are resolved by owner and platform; omitted connectionId uses the platform default. Legacy platform arrays remain accepted." }
+				},
+				{
+					"name": "Meta deauthorize callback (signed request required)",
+					"request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }], "body": { "mode": "urlencoded", "urlencoded": [{ "key": "signed_request", "value": "<signed_request_from_meta>" }] }, "url": "{{base_url}}/legal/facebook/deauthorize" }
+				},
+				{
+					"name": "Meta data deletion callback (signed request required)",
+					"request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/x-www-form-urlencoded" }], "body": { "mode": "urlencoded", "urlencoded": [{ "key": "signed_request", "value": "<signed_request_from_meta>" }] }, "url": "{{base_url}}/legal/facebook/data-deletion", "description": "Returns Meta's {url, confirmation_code} response. Do not use a fabricated signature." }
+				},
+				{
+					"name": "Check Meta deletion status",
+					"request": { "method": "GET", "header": [], "url": "{{base_url}}/legal/data-deletion/{{confirmation_code}}" }
+				}
+			],
+			"description": "Connection ids belong to the signed-in test user. Never use fake or manually altered Meta signed_request values."
+		},
+		{
+			"name": "15 - Cleanup (optional — run at most ONE, LAST)",
 			"description": "⚠️ These are two ALTERNATIVE endings, not a sequence — run at most one, only once you're completely done testing everything above:\n\n• '1. Delete My Account' — ends the session AND soft-deletes the user (it clears cookies itself as a side effect, so it must come first in this folder's order if you ever run both).\n• '2. Logout' — ends the session only, keeps the user for later. Running this FIRST would make Delete My Account 401 (no session left) — that's why Logout is listed second here, as a fallback if you decide not to delete.\n\nMost of the time you'll run neither and just leave your test data in place for next time.",
 			"item": [
 				{

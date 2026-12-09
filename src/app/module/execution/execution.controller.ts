@@ -20,7 +20,7 @@ const publish = catchAsync(async (req: Request, res: Response) => {
 	const execution = await ExecutionService.startPublish(
 		user.userId,
 		req.params.id as string,
-		req.body.platforms,
+		req.body.targets ?? req.body.platforms ?? req.body.platformKeys,
 	);
 
 	sendResponse(res, {

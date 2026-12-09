@@ -13,6 +13,9 @@ import {
 	isBrowserNavigation,
 } from "./connection.utils";
 
+const CONNECTION_ID_PATTERN =
+	/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 const requireUser = (req: Request) => {
 	if (!req.user) {
 		throw new AppError(httpStatus.UNAUTHORIZED, "You are not logged in");
@@ -32,9 +35,30 @@ const listConnections = catchAsync(async (req: Request, res: Response) => {
 	});
 });
 
+const checkConnection = catchAsync(async (req: Request, res: Response) => {
+	const user = requireUser(req);
+	const result = await ConnectionService.checkConnection(user.userId, req.params.id as string);
+	sendResponse(res, {
+		statusCode: httpStatus.OK,
+		success: true,
+		message: "Connection checked successfully",
+		data: result,
+	});
+});
+
 const startConnect = catchAsync(async (req: Request, res: Response) => {
 	const user = requireUser(req);
-	const result = await ConnectionService.startConnect(user.userId, req.params.platform as string);
+	const reconnectValue = typeof req.query.reconnect === "string" ? req.query.reconnect : undefined;
+	const reconnectId =
+		reconnectValue && reconnectValue !== "true" && reconnectValue !== "false"
+			? reconnectValue
+			: undefined;
+	const returnTo = req.query.returnTo === "composer" ? "composer" : "connections";
+	const result = await ConnectionService.startConnect(user.userId, req.params.platform as string, {
+		reconnect: reconnectValue === "true",
+		reconnectId,
+		returnTo,
+	});
 
 	sendResponse(res, {
 		statusCode: httpStatus.OK,
@@ -75,10 +99,12 @@ const callback = catchAsync(async (req: Request, res: Response) => {
 
 	const result = await ConnectionService.handleCallback(platformKey, code, state);
 
-	const message =
-		result.kind === "connected"
-			? "Platform connected successfully"
-			: "Select a Page to finish connecting";
+	let message = "Select a Page to finish connecting";
+	if (result.kind === "connected") {
+		message = "Platform connected successfully";
+	} else if (result.kind === "no-pages") {
+		message = "No Facebook Pages were found for this account";
+	}
 
 	sendResponse(res, {
 		statusCode: httpStatus.OK,
@@ -108,10 +134,18 @@ const redirectCallbackToFrontend = async (
 	let outcome: OAuthRedirectOutcome;
 	try {
 		const result = await ConnectionService.handleCallback(platformKey, code, state);
-		outcome =
-			result.kind === "connected"
-				? { kind: "connected", platformKey: result.connection.platform.key }
-				: { kind: "select-page" };
+		if (result.kind === "connected") {
+			outcome = {
+				kind: "connected",
+				platformKey: result.connection.platform.key,
+				connectionId: result.connection.id,
+				returnTo: result.returnTo,
+			};
+		} else if (result.kind === "no-pages") {
+			outcome = { kind: "no-pages", returnTo: result.returnTo };
+		} else {
+			outcome = { kind: "select-page", returnTo: result.returnTo };
+		}
 	} catch (error) {
 		const errorCode = classifyCallbackFailure(error, asString(req.query.error));
 		if (errorCode === "failed") {
@@ -145,27 +179,47 @@ const listFacebookPages = catchAsync(async (req: Request, res: Response) => {
 
 const selectFacebookPage = catchAsync(async (req: Request, res: Response) => {
 	const user = requireUser(req);
-	const result = await ConnectionService.selectFacebookPage(user.userId, req.body.pageId);
+	const legacy = typeof req.body.pageId === "string";
+	const result = legacy
+		? [await ConnectionService.selectFacebookPage(user.userId, req.body.pageId)]
+		: await ConnectionService.selectFacebookPages(user.userId, req.body.pageIds);
 
 	sendResponse(res, {
 		statusCode: httpStatus.OK,
 		success: true,
 		message: "Facebook Page connected successfully",
+		data: legacy ? result[0] : result,
+	});
+});
+
+const setDefaultConnection = catchAsync(async (req: Request, res: Response) => {
+	const user = requireUser(req);
+	const result = await ConnectionService.setDefaultConnection(user.userId, req.params.id as string);
+	sendResponse(res, {
+		statusCode: httpStatus.OK,
+		success: true,
+		message: "Default connection updated successfully",
 		data: result,
 	});
 });
 
 const disconnect = catchAsync(async (req: Request, res: Response) => {
 	const user = requireUser(req);
-	const platformKey = req.params.platform as string;
-	await ConnectionService.disconnect(user.userId, platformKey);
+	const connectionOrPlatform = req.params.platform as string;
+	const isConnectionId = CONNECTION_ID_PATTERN.test(connectionOrPlatform);
+	const isLegacyPlatform = !isConnectionId;
+	if (isLegacyPlatform) {
+		await ConnectionService.disconnect(user.userId, connectionOrPlatform);
+	} else {
+		await ConnectionService.disconnectById(user.userId, connectionOrPlatform);
+	}
 
 	// Best-effort, additive audit entry — never breaks the response above/below.
 	await writeAuditLog({
 		...auditContext(req),
 		action: "CONNECTION_DISCONNECTED",
 		entityType: "SocialConnection",
-		entityId: platformKey,
+		entityId: connectionOrPlatform,
 	});
 
 	sendResponse(res, {
@@ -178,9 +232,11 @@ const disconnect = catchAsync(async (req: Request, res: Response) => {
 
 export const ConnectionController = {
 	listConnections,
+	checkConnection,
 	startConnect,
 	callback,
 	listFacebookPages,
 	selectFacebookPage,
+	setDefaultConnection,
 	disconnect,
 };

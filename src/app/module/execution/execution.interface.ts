@@ -2,7 +2,9 @@
  * publish this post to. Validated non-empty; ownership + connected checks happen
  * in the service. */
 export interface IStartPublishPayload {
-	platforms: string[];
+	targets?: Array<{ platformKey: string; connectionId?: string }>;
+	platforms?: string[];
+	platformKeys?: string[];
 }
 
 /** Parsed, normalized query for GET /executions (owner-scoped history list,

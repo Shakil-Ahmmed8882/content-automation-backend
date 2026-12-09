@@ -8,9 +8,13 @@ import config from "../config";
 // reply types) is used — so pinning RESP2 buys broad compatibility with any
 // Redis-protocol server (older Redis, Memurai, KeyDB, managed Redis-compatible
 // services) instead of requiring RESP3/HELLO support specifically.
+
+const redisAuth = config.redis_password?.trim()
+	? { username: config.redis_user, password: config.redis_password }
+	: {};
+
 export const redisClient = createClient({
-	username: config.redis_user,
-	password: config.redis_password,
+	...redisAuth,
 	socket: {
 		host: config.redis_host,
 		port: Number(config.redis_port),

@@ -9,6 +9,7 @@ import {
 	stopPublishWorker,
 } from "../../src/app/module/execution/execution.worker";
 import { registerPublisher } from "../../src/app/module/execution/publishers";
+import { PublishError } from "../../src/app/module/execution/publishers/publisher.interface";
 import { ExecutionStatus, PlatformStatus } from "../../src/generated/prisma/enums";
 import { createVerifiedUser } from "../helpers/authUser";
 import { deletePlatformsByKey, deleteUsersByEmail } from "../helpers/db";
@@ -36,7 +37,7 @@ registerPublisher({
 registerPublisher({
 	key: FAIL_KEY,
 	publish: async () => {
-		throw new Error(FAIL_REASON);
+		throw new PublishError(502, FAIL_REASON, "provider-error");
 	},
 });
 

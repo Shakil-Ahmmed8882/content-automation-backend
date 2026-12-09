@@ -8,6 +8,12 @@ import {
 import { prisma } from "../../lib/prisma";
 import { PUBLISH_QUEUE, publishQueue } from "../../lib/queue";
 import { AppError } from "../../utils/appError";
+import {
+	connectionPublishBlockCode,
+	ConnectionPublishError,
+	isPublishable,
+} from "../connection/connection.status";
+import { getConnector } from "../connection/connectors";
 import type { IListExecutionsQuery } from "./execution.interface";
 
 const DEFAULT_LIMIT = 10;
@@ -20,7 +26,13 @@ const CONTENT_PREVIEW_LENGTH = 140;
  * publication per platform (snapshotting the account name) and enqueues the job.
  * Returns immediately with the execution — the worker does the actual publishing
  * (design D1). */
-const startPublish = async (userId: string, postId: string, platformKeys: string[]) => {
+type RequestedTarget = string | { platformKey: string; connectionId?: string };
+
+const startPublish = async (
+	userId: string,
+	postId: string,
+	requestedTargets: RequestedTarget[],
+) => {
 	// 1. own, non-deleted post with content (owner-scoping — spec §22/§23).
 	const post = await prisma.post.findFirst({ where: { id: postId, userId, isDeleted: false } });
 	if (!post) {
@@ -31,7 +43,9 @@ const startPublish = async (userId: string, postId: string, platformKeys: string
 	}
 
 	// 2. dedupe the selected keys (a platform appears once per run — §4.7 unique).
-	const keys = [...new Set(platformKeys)];
+	const targetsRequested = requestedTargets.map((target) =>
+		typeof target === "string" ? { platformKey: target } : target,
+	);
 
 	// 3. each platform must exist, be LIVE, and be connected by THIS user; a
 	//    missing connection is refused by name so the client knows what to fix.
@@ -40,7 +54,9 @@ const startPublish = async (userId: string, postId: string, platformKeys: string
 		connectionId: string;
 		platformAccountName: string | null;
 	}> = [];
-	for (const key of keys) {
+	const selectedConnectionIds = new Set<string>();
+	for (const requested of targetsRequested) {
+		const key = requested.platformKey;
 		const platform = await prisma.platform.findUnique({ where: { key } });
 		if (!platform) {
 			throw new AppError(httpStatus.NOT_FOUND, `Unknown platform: ${key}`);
@@ -51,14 +67,20 @@ const startPublish = async (userId: string, postId: string, platformKeys: string
 				`${platform.name} is not available to publish to yet`,
 			);
 		}
-		const connection = await prisma.socialConnection.findUnique({
-			where: { userId_platformId: { userId, platformId: platform.id } },
+		const connection = await prisma.socialConnection.findFirst({
+			where: requested.connectionId
+				? { id: requested.connectionId, userId, platformId: platform.id }
+				: { userId, platformId: platform.id, isDefault: true },
 		});
 		if (!connection) {
-			throw new AppError(
-				httpStatus.BAD_REQUEST,
-				`Connect ${platform.name} before publishing to it`,
-			);
+			throw new ConnectionPublishError(key, "CONNECTION_MISSING", platform.name);
+		}
+		if (selectedConnectionIds.has(connection.id)) continue;
+		selectedConnectionIds.add(connection.id);
+		const requiredScopes = getConnector(key)?.requiredScopes ?? [];
+		const blockCode = connectionPublishBlockCode(connection, requiredScopes);
+		if (blockCode) {
+			throw new ConnectionPublishError(key, blockCode, platform.name);
 		}
 		targets.push({
 			platformId: platform.id,
@@ -96,19 +118,35 @@ const startPublish = async (userId: string, postId: string, platformKeys: string
  * connection; only a FAILED publication is retryable (design D3). */
 const prepareRetry = async (
 	userId: string,
-	publication: { id: string; status: string; platformId: string; platform: { name: string } },
+	publication: {
+		id: string;
+		status: string;
+		platformId: string;
+		platform: { key: string; name: string };
+	},
 ) => {
 	if (publication.status !== PublicationStatus.FAILED) {
 		throw new AppError(httpStatus.BAD_REQUEST, "Only a failed publication can be retried");
 	}
-	const connection = await prisma.socialConnection.findUnique({
-		where: { userId_platformId: { userId, platformId: publication.platformId } },
+	const connection = await prisma.socialConnection.findFirst({
+		where: { userId, platformId: publication.platformId, isDefault: true },
 	});
 	if (!connection) {
 		throw new AppError(
 			httpStatus.BAD_REQUEST,
 			`Connect ${publication.platform.name} before retrying`,
 		);
+	}
+	const requiredScopes = getConnector(publication.platform.key)?.requiredScopes ?? [];
+	if (!isPublishable(connection, requiredScopes)) {
+		const blockCode = connectionPublishBlockCode(connection, requiredScopes);
+		if (blockCode) {
+			throw new ConnectionPublishError(
+				publication.platform.key,
+				blockCode,
+				publication.platform.name,
+			);
+		}
 	}
 	await prisma.publication.update({
 		where: { id: publication.id },
@@ -124,7 +162,7 @@ const retryPublication = async (userId: string, publicationId: string) => {
 	const publication = await prisma.publication.findUnique({
 		where: { id: publicationId },
 		include: {
-			platform: { select: { name: true } },
+			platform: { select: { key: true, name: true } },
 			execution: { select: { userId: true } },
 		},
 	});
@@ -154,7 +192,7 @@ const retryExecution = async (userId: string, executionId: string) => {
 
 	const failed = await prisma.publication.findMany({
 		where: { executionId, status: PublicationStatus.FAILED },
-		include: { platform: { select: { name: true } } },
+		include: { platform: { select: { key: true, name: true } } },
 	});
 	if (failed.length === 0) {
 		throw new AppError(
@@ -303,6 +341,10 @@ const getDetail = async (userId: string, executionId: string) => {
 				failureReason:
 					publication.status === PublicationStatus.FAILED
 						? (latestAttempt?.errorMessage ?? null)
+						: null,
+				errorCode:
+					publication.status === PublicationStatus.FAILED
+						? (latestAttempt?.errorCode ?? null)
 						: null,
 				retryable: publication.status === PublicationStatus.FAILED,
 				retryCount: latestAttempt ? latestAttempt.attemptNumber - 1 : 0,

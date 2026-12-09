@@ -5,10 +5,11 @@ import { AppError } from "../../utils/appError";
 import { OAUTH_STATE_TTL_SECONDS, oauthStateKey } from "./connection.constant";
 import type {
 	IOAuthStatePayload,
-	OAuthCallbackFailureReason,
 	OAuthRedirectErrorCode,
+	OAuthCallbackFailureReason,
 	OAuthRedirectOutcome,
 } from "./connection.interface";
+import { ConnectorError } from "./connection.interface";
 
 /**
  * Issues a single-use anti-forgery `state` (design D2): a random token stored
@@ -64,6 +65,29 @@ export class OAuthCallbackError extends AppError {
 	}
 }
 
+const SECRET_KEY =
+	/^(access_token|code|client_secret|authorization|fb_exchange_token|refresh_token|token)$/i;
+const LONG_SECRET = /[A-Za-z0-9_./+=-]{32,}/g;
+
+/** Redacts credential fields and token-like values before provider details are logged. */
+export const redactForLog = (value: unknown): unknown => {
+	if (Array.isArray(value)) {
+		return value.map(redactForLog);
+	}
+	if (typeof value === "string") {
+		return value.replace(LONG_SECRET, "[redacted]");
+	}
+	if (!value || typeof value !== "object") {
+		return value;
+	}
+	return Object.fromEntries(
+		Object.entries(value).map(([key, entry]) => [
+			key,
+			SECRET_KEY.test(key) ? "[redacted]" : redactForLog(entry),
+		]),
+	);
+};
+
 /**
  * Decides whether the OAuth callback request is a browser NAVIGATION (the
  * provider redirected the user's browser here) or a programmatic call (fetch/XHR
@@ -108,6 +132,9 @@ export const classifyCallbackFailure = (
 	error: unknown,
 	providerError: unknown,
 ): OAuthRedirectErrorCode => {
+	if (error instanceof ConnectorError) {
+		return error.code;
+	}
 	if (error instanceof OAuthCallbackError) {
 		if (error.reason === "invalid-state") {
 			return "invalid-state";
@@ -121,7 +148,7 @@ export const classifyCallbackFailure = (
 
 // The one frontend page a callback navigation lands on. Fixed — never derived
 // from the request.
-const FRONTEND_CONNECTIONS_PATH = "/connections";
+const FRONTEND_PATHS = { connections: "/connections", composer: "/create" } as const;
 const HTTP_ORIGIN = /^https?:\/\//i;
 const TRAILING_SLASHES = /\/+$/;
 
@@ -146,11 +173,17 @@ export const buildConnectionsRedirectUrl = (outcome: OAuthRedirectOutcome): stri
 	} else if (outcome.kind === "select-page") {
 		// Only Facebook has a two-step connect, and the frontend picker is keyed on it.
 		params.set("select", "facebook");
+	} else if (outcome.kind === "no-pages") {
+		params.set("error", "no-pages");
 	} else {
 		params.set("error", outcome.code);
 	}
 
-	return `${base}${FRONTEND_CONNECTIONS_PATH}?${params.toString()}`;
+	if (outcome.kind === "connected" && outcome.connectionId) {
+		params.set("cid", outcome.connectionId);
+	}
+	const returnTo = outcome.returnTo ?? "connections";
+	return `${base}${FRONTEND_PATHS[returnTo]}?${params.toString()}`;
 };
 
 /** True when a frontend URL is configured, i.e. a redirect target can be built. */

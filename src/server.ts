@@ -3,10 +3,28 @@ import config from "./app/config";
 import { transporter } from "./app/lib/nodemailer";
 import { prisma } from "./app/lib/prisma";
 import { redisClient } from "./app/lib/redis";
+import { registerCronJobs } from "./app/lib/cron";
 import { startPublishWorker } from "./app/module/execution/execution.worker";
 import { seedAdminUsers, seedPlatforms, seedUpcomingFeatures } from "./app/utils/seed";
 
 const PORT = config.port;
+
+const warnForInsecureProductionUrls = () => {
+	if (config.node_env !== "production") {
+		return;
+	}
+	const urls = [
+		config.backend_url,
+		...config.frontend_urls,
+		config.linkedin_redirect_uri,
+		config.facebook_redirect_uri,
+	];
+	if (urls.some((url) => !url || url.includes("localhost") || !url.startsWith("https://"))) {
+		console.warn(
+			"Production OAuth configuration must use public HTTPS URLs for BACKEND_URL, FRONTEND_URL, and both provider redirect URIs.",
+		);
+	}
+};
 
 // A rejected promise or thrown error nobody awaited (e.g. a background email
 // failing after the response was sent) would otherwise crash the process.
@@ -20,6 +38,7 @@ process.on("uncaughtException", (error) => {
 
 const main = async () => {
 	try {
+		warnForInsecureProductionUrls();
 		await prisma.$connect();
 		console.log("Connected to the database successfully.");
 
@@ -29,6 +48,7 @@ const main = async () => {
 
 		await redisClient.connect();
 		console.log("Connected to redis successfully.");
+		registerCronJobs();
 
 		// Background publish worker (BullMQ) — drains the publish queue so a
 		// "Publish Now" runs independently of the HTTP request (PRD §12/§24).

@@ -1,3 +1,24 @@
+import { AppError } from "../../../utils/appError";
+
+export type PublishErrorCode =
+	| "token-expired"
+	| "token-revoked"
+	| "permission-missing"
+	| "rate-limited"
+	| "provider-error"
+	| "content-rejected"
+	| "no-account"
+	| "unknown";
+
+export class PublishError extends AppError {
+	readonly errorCode: PublishErrorCode;
+
+	constructor(statusCode: number, message: string, errorCode: PublishErrorCode) {
+		super(statusCode, message);
+		this.errorCode = errorCode;
+	}
+}
+
 /** The connection a publisher needs to post on the user's behalf. `accessToken`
  * is ENCRYPTED at rest (lib/crypto) — the publisher decrypts it itself, so
  * plaintext secrets never live in the service or worker (design D3). */

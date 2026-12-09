@@ -3,12 +3,24 @@ import dotenv from "dotenv";
 
 dotenv.config({ path: path.join(process.cwd(), ".env") });
 
+const TRAILING_SLASHES = /\/+$/;
+const backendUrl = process.env.BACKEND_URL ?? "http://localhost:5000";
+const configuredFrontendUrls = (process.env.FRONTEND_URL ?? "")
+	.split(",")
+	.map((url) => url.trim().replace(TRAILING_SLASHES, ""))
+	.filter(Boolean);
+const frontendUrls = configuredFrontendUrls.length
+	? configuredFrontendUrls
+	: ["http://localhost:3000"];
+const frontendUrl: string | undefined = configuredFrontendUrls[0];
+
 export default {
 	node_env: process.env.NODE_ENV,
 	port: process.env.PORT,
 	database_url: process.env.DATABASE_URL,
-	backend_url: process.env.BACKEND_URL,
-	frontend_url: process.env.FRONTEND_URL,
+	backend_url: backendUrl,
+	frontend_url: frontendUrl,
+	frontend_urls: frontendUrls,
 	frontend_base_url: process.env.FRONTEND_BASE_URL,
 	bcrypt_salt_rounds: process.env.BCRYPT_SALT_ROUNDS,
 
@@ -60,13 +72,17 @@ export default {
 	// LinkedIn OAuth + publishing
 	linkedin_client_id: process.env.LINKEDIN_CLIENT_ID,
 	linkedin_client_secret: process.env.LINKEDIN_CLIENT_SECRET,
-	linkedin_redirect_uri: process.env.LINKEDIN_REDIRECT_URI,
+	linkedin_redirect_uri:
+		process.env.LINKEDIN_REDIRECT_URI ?? `${backendUrl}/api/v1/connections/linkedin/callback`,
+	linkedin_api_version: process.env.LINKEDIN_API_VERSION ?? "202611",
+	linkedin_use_posts_api: process.env.LINKEDIN_USE_POSTS_API === "true",
 
 	// Facebook Page OAuth + publishing
 	facebook_app_id: process.env.FACEBOOK_APP_ID,
 	facebook_app_secret: process.env.FACEBOOK_APP_SECRET,
-	facebook_redirect_uri: process.env.FACEBOOK_REDIRECT_URI,
-	facebook_api_version: process.env.FACEBOOK_API_VERSION ?? "v21.0",
+	facebook_redirect_uri:
+		process.env.FACEBOOK_REDIRECT_URI ?? `${backendUrl}/api/v1/connections/facebook/callback`,
+	facebook_api_version: process.env.FACEBOOK_API_VERSION ?? "v27.0",
 
 	// bKash payment
 	bkash_base_url: process.env.BKASH_BASE_URL!,

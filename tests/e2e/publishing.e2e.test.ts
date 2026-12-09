@@ -10,7 +10,12 @@ import {
 	stopPublishWorker,
 } from "../../src/app/module/execution/execution.worker";
 import { getPublisher, registerPublisher } from "../../src/app/module/execution/publishers";
-import { ExecutionStatus, PlatformStatus } from "../../src/generated/prisma/enums";
+import { PublishError } from "../../src/app/module/execution/publishers/publisher.interface";
+import {
+	ConnectionStatus,
+	ExecutionStatus,
+	PlatformStatus,
+} from "../../src/generated/prisma/enums";
 import { createVerifiedUser } from "../helpers/authUser";
 import { deletePlatformsByKey, deleteUsersByEmail } from "../helpers/db";
 import { resetAuthRateLimit } from "../helpers/rateLimiter";
@@ -30,6 +35,11 @@ const OK_KEY = `e2e-pub-ok-${runId}`;
 const FAIL_KEY = `e2e-pub-fail-${runId}`;
 const SECRET_TOKEN = "SUPER-SECRET-TOKEN-do-not-leak-xyz";
 const FAIL_REASON = "forced platform failure (test)";
+const WORKER_ERROR_CASES = [
+	{ code: "token-expired", connectionStatus: ConnectionStatus.EXPIRED },
+	{ code: "token-revoked", connectionStatus: ConnectionStatus.REVOKED },
+	{ code: "rate-limited", connectionStatus: ConnectionStatus.ACTIVE },
+] as const;
 
 registerPublisher({
 	key: OK_KEY,
@@ -40,10 +50,14 @@ registerPublisher({
 });
 registerPublisher({
 	key: FAIL_KEY,
-	publish: async () => {
-		throw new Error(FAIL_REASON);
-	},
+	publish: () => Promise.reject(new PublishError(502, FAIL_REASON, "provider-error")),
 });
+for (const { code } of WORKER_ERROR_CASES) {
+	registerPublisher({
+		key: `e2e-pub-${code}-${runId}`,
+		publish: () => Promise.reject(new PublishError(429, "Please try publishing again later", code)),
+	});
+}
 
 const freshEmail = (label: string) => {
 	const email = `e2e-pub-${runId}-${label}-${createdEmails.length}@example.com`;
@@ -171,6 +185,62 @@ describe("publishing: validation & authorization", () => {
 	});
 });
 
+describe("publishing: connection guards and explicit targets", () => {
+	it.each([ConnectionStatus.EXPIRED, ConnectionStatus.REVOKED])(
+		"refuses a %s connection before creating an execution",
+		async (status) => {
+			const { agent, userId } = await makeUser(`blocked-${status.toLowerCase()}`);
+			const connection = await seedConnection(userId, okPlatformId, `Blocked ${status}`);
+			await prisma.socialConnection.update({ where: { id: connection.id }, data: { status } });
+			const postId = await createPost(agent, "must not enqueue");
+
+			const response = await agent.post(`/api/v1/posts/${postId}/publish`).send({
+				targets: [{ platformKey: OK_KEY, connectionId: connection.id }],
+			});
+			expect(response.status).toBe(400);
+			expect(response.body.code).toBe(
+				status === ConnectionStatus.EXPIRED ? "CONNECTION_EXPIRED" : "CONNECTION_REVOKED",
+			);
+			expect(response.body.platformKey).toBe(OK_KEY);
+			expect(await prisma.execution.count({ where: { userId } })).toBe(0);
+		},
+	);
+
+	it("publishes to two selected accounts on the same platform and uses the selected default when omitted", async () => {
+		const { agent, userId } = await makeUser("multi-targets");
+		const first = await seedConnection(userId, okPlatformId, "Multi First");
+		const second = await seedConnection(userId, okPlatformId, "Multi Second");
+		const changedDefault = await agent
+			.patch(`/api/v1/connections/${second.id}`)
+			.send({ isDefault: true });
+		expect(changedDefault.status).toBe(200);
+		const postId = await createPost(agent, "two destinations");
+		const response = await agent.post(`/api/v1/posts/${postId}/publish`).send({
+			targets: [
+				{ platformKey: OK_KEY, connectionId: first.id },
+				{ platformKey: OK_KEY, connectionId: second.id },
+			],
+		});
+		expect(response.status).toBe(202);
+		const rows = await prisma.publication.findMany({
+			where: { executionId: response.body.data.executionId },
+		});
+		expect(rows).toHaveLength(2);
+		expect(rows.map((row) => row.connectionId).sort()).toEqual([first.id, second.id].sort());
+		await waitForExecution(response.body.data.executionId);
+
+		const defaultPostId = await createPost(agent, "default destination");
+		const defaultResponse = await agent.post(`/api/v1/posts/${defaultPostId}/publish`).send({
+			targets: [{ platformKey: OK_KEY }],
+		});
+		const defaultPublication = await prisma.publication.findFirstOrThrow({
+			where: { executionId: defaultResponse.body.data.executionId },
+		});
+		expect(defaultPublication.connectionId).toBe(second.id);
+		await waitForExecution(defaultResponse.body.data.executionId);
+	});
+});
+
 describe("publishing: start returns immediately with rows created", () => {
 	it("returns 202 + execution id BEFORE publishing completes, and fans out one publication per platform", async () => {
 		const { agent, userId } = await makeUser("start");
@@ -201,6 +271,41 @@ describe("publishing: start returns immediately with rows created", () => {
 });
 
 describe("publishing: background worker records attempts & computes status", () => {
+	it.each(WORKER_ERROR_CASES)(
+		"maps $code safely to the attempt and connection",
+		async ({ code, connectionStatus }) => {
+			const key = `e2e-pub-${code}-${runId}`;
+			const platform = await createLivePlatform(key, `E2E ${code}`);
+			createdKeys.push(key);
+			const { agent, userId } = await makeUser(`worker-${code}`);
+			const connection = await ConnectionService.storeConnection(userId, platform.id, {
+				platformAccountId: `acct-${code}-${runId}`,
+				platformAccountName: `Worker ${code}`,
+				accessToken: SECRET_TOKEN,
+			});
+			const postId = await createPost(agent, `worker error ${code}`);
+			const response = await agent.post(`/api/v1/posts/${postId}/publish`).send({
+				targets: [{ platformKey: key, connectionId: connection.id }],
+			});
+			expect(response.status).toBe(202);
+			const execution = await waitForExecution(response.body.data.executionId);
+			const publication = await prisma.publication.findFirstOrThrow({
+				where: { executionId: execution.id },
+				include: { attempts: true },
+			});
+			expect(publication.attempts[0]?.errorCode).toBe(code);
+			expect(publication.attempts[0]?.errorMessage).not.toContain(SECRET_TOKEN);
+			const updatedConnection = await prisma.socialConnection.findUniqueOrThrow({
+				where: { id: connection.id },
+			});
+			expect(updatedConnection.status).toBe(connectionStatus);
+			if (code === "rate-limited") {
+				const detail = await agent.get(`/api/v1/executions/${execution.id}`);
+				expect(detail.body.data.publications[0]?.retryable).toBe(true);
+			}
+		},
+	);
+
 	it("all platforms succeed → COMPLETED, each publication SUCCESS with an external id + attempt #1", async () => {
 		const { agent, userId } = await makeUser("all-ok");
 		await seedConnection(userId, okPlatformId, "AllOk");

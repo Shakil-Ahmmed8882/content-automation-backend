@@ -55,6 +55,23 @@ npm run prisma:migrate    # creates tables
 > The Prisma client is generated even with a models-free schema, so the skeleton compiles
 > and boots today. `src/generated` is gitignored — run `prisma generate` after cloning.
 
+## Social publishing environment
+
+Set these in each backend environment. Keep development and production provider applications separate, and use the
+exact HTTPS callback URLs registered in the matching provider console.
+
+| Variable | Default / purpose |
+|---|---|
+| `BACKEND_URL` | `http://localhost:5000` locally; public HTTPS backend origin in production. |
+| `FRONTEND_URL` | `http://localhost:3000` locally; frontend origin(s), comma-separated when needed. |
+| `LINKEDIN_REDIRECT_URI` | Defaults to `${BACKEND_URL}/api/v1/connections/linkedin/callback`. |
+| `LINKEDIN_API_VERSION` | `202611`; update yearly after checking supported versions. |
+| `LINKEDIN_USE_POSTS_API` | Defaults to `false` until the owner completes the second-account live test; set `true` to use the Posts API, or `false` to keep the legacy publisher. |
+| `FACEBOOK_REDIRECT_URI` | Defaults to `${BACKEND_URL}/api/v1/connections/facebook/callback`. |
+| `FACEBOOK_API_VERSION` | `v27.0`; update before the configured Graph version retires. |
+
+Provider client secrets and app identifiers are supplied through the environment and are intentionally omitted here.
+
 ## Scope of this repo: base skeleton only
 
 This is the **base skeleton**. The **data model is intentionally NOT written here** — it will

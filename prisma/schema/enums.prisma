@@ -25,6 +25,20 @@ enum PlatformStatus {
   COMING_SOON
 }
 
+enum ConnectionStatus {
+  ACTIVE
+  EXPIRING
+  EXPIRED
+  REVOKED
+  ERROR
+}
+
+enum ConnectionAccountType {
+  PROFILE
+  PAGE
+  ORGANIZATION
+}
+
 // add-publish-execution slice (data-model §4.6–§4.8).
 // Parent caches child status: execution ← publications ← attempts.
 enum ExecutionStatus {

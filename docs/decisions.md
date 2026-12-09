@@ -513,6 +513,58 @@ with the unchanged JSON endpoint but needs an env change plus re-registration in
 single-use `code` would travel through frontend history/analytics; the server-side 302 needs neither.
 **Tests:** `tests/e2e/connection-callback-redirect.e2e.test.ts` (provider connectors mocked, everything else real).
 
+## Multi-user social connection hardening: P1 (2026-12-09)
+
+**Problem:** provider failures collapsed to `failed`, granted scopes were not checked, and Facebook returned an
+empty Page picker after a successful callback. This hid actionable consent and app-configuration problems.
+**Decision:** use a closed OAuth error vocabulary with `ConnectorError`; redact provider response fields before any
+provider error is logged; require all publishing scopes before a callback can store a connection; return a dedicated
+`no-pages` outcome without writing a Redis selection. Keep classic Facebook Login and the existing callback paths.
+The global handler returns only static messages for unknown exceptions and never includes raw errors or stacks in a response or log.
+Use LinkedIn API version `202611` and Facebook Graph API version `v27.0` as configurable defaults. Derive callback
+URIs from `BACKEND_URL` when a provider-specific URI is absent, warn at startup when production URLs are not HTTPS,
+and allow a comma-separated frontend origin list for CORS.
+**Why:** users need specific recovery guidance while provider payloads, authorization codes and tokens stay out of
+client responses and logs. The audit records v27.0 as a current Graph version and 202611 as the current LinkedIn
+version for this implementation date.
+**Alternative weighed:** keep a single generic callback error and inspect provider text in the frontend. That would
+expose unstable provider messages and would not prove the required post permissions were granted.
+**Tests:** connector seam E2E coverage checks missing scopes and no Pages; redaction unit coverage asserts that a
+known OAuth code and provider access token never appear in captured logs.
+
+## Multi-user social connection hardening: P2 (2026-12-09)
+
+**Problem:** stored tokens had no lifecycle state and publish requests could enqueue work for a credential that had expired, been revoked, or lost a required scope.
+**Decision:** add the M1 connection status/scope fields and attempt error code, compute effective expiry status on reads, check publishability before creating an execution, persist safe provider error codes in attempts, and expose an owner-scoped `/connections/:id/check` endpoint. Use `ACTIVE`, `EXPIRING`, `EXPIRED`, `REVOKED`, and `ERROR` as the stored vocabulary.
+**Why:** the UI and worker need the same explicit state, and refusing an invalid target before enqueue prevents misleading executions and retries.
+**Tests:** E2E tests cover the pre-enqueue guard and publisher error-to-attempt/status mapping; local database execution is blocked in this environment and is recorded in the implementation report.
+
+## Multi-user social connection hardening: P3 (2026-12-09)
+
+**Problem:** Meta requires public privacy/terms/deletion URLs, a verified deauthorization callback, and an expiry recovery path.
+**Decision:** add public legal pages and legal API handlers; verify Meta `signed_request` with HMAC-SHA256 and timing-safe comparison; revoke matching Facebook connections on deauthorization; hard-delete their connection rows and encrypted page tokens on data deletion; retain only a random confirmation code/status row. Add a daily, Redis-locked, bounded lifecycle scan and send a reconnect email only on a stored status transition. Audit connection lifecycle events best-effort.
+**Why:** this follows Meta's callback contract while preserving publishing history through its existing snapshots and avoiding any provider credential in the deletion record.
+**Tests:** E2E coverage includes valid/tampered signatures; cron transition/email idempotency coverage is present but requires the local database and SMTP seam.
+
+## Multi-user social connection hardening: P4 (2026-12-09)
+
+**Problem:** one user could keep only one account per provider, Pages could not be selected together, and a provider identity could be shared across tenants.
+**Decision:** D3 allows multiple accounts per user/platform and stores one default; D11 blocks a provider identity globally with unique `(platformId, platformAccountId)`. M2 backfills legacy null ids and replaces the old uniqueness rule. Page selection accepts multiple ids while retaining legacy `pageId`; connect state can carry an owner-scoped reconnect id; id-based check/default/delete routes are owner-scoped while legacy platform delete remains supported. Publish accepts explicit `{targets:[{platformKey,connectionId?}]}` and legacy platform-key arrays, resolves omitted ids to the default, and allows multiple connections from one platform in an execution. LinkedIn Posts API is flag-gated and remains off until the required second-account live proof.
+**Why:** a multi-Page user can publish to chosen destinations without changing immutable saved posts; global uniqueness prevents cross-tenant publishing as one identity.
+**Tests:** E2E coverage exercises tenant isolation, account-in-use, multiple Page selection/defaults, and `targets`; LinkedIn unit tests fake fetch for payload/header/upload ordering. The live LinkedIn proof remains an owner action.
+
+## Redis skips AUTH when no password is configured (2026-12-09)
+
+**Problem:** the local Redis service is configured without authentication. Passing a username with a blank password made the client send an incomplete `AUTH` command and prevented tests and local development from connecting.
+**Decision:** only pass Redis username/password options to the client when a non-blank password is configured; continue to pass both values for authenticated environments.
+**Why:** an unauthenticated local Redis instance must receive no `AUTH` command, while deployments with a password keep their existing ACL behavior.
+
+## Redis skips AUTH when no password is configured (2026-12-09)
+
+**Problem:** the local Redis service is configured without authentication. Passing a username with an empty password made the client send an incomplete `AUTH` command and prevented tests and local development from connecting.
+**Decision:** only pass Redis username/password options to the client when a password is configured; continue to pass both values for authenticated environments.
+**Why:** an unauthenticated local Redis instance must receive no `AUTH` command, while deployments with a password keep their existing ACL behavior.
+
 ## SMTP verification no longer blocks boot (2026-10-10)
 
 **Problem:** `server.ts` awaited `transporter.verify()` before `app.listen()`. Render's free tier blocks outbound
@@ -525,3 +577,10 @@ unchanged.
 **Why:** the comment above it already said email must never be boot-blocking; this makes that true. The existing
 root-level `GET /health` was left as is — the frontend's session request is what wakes the service, so no new
 health endpoint was needed.
+
+## E2E discovery and fixture isolation (2026-12-09)
+
+**Problem:** TypeScript emits compiled tests under `dist`, so Vitest's default discovery ran both source tests and stale compiled copies. New platform foreign keys also mean temporary test platforms cannot be deleted while their test connections/publications remain; D11 additionally requires distinct external account ids for different test users.
+**Decision:** exclude `dist/**` from Vitest's default excludes; when removing temporary platforms, delete publications and connections belonging to those platform ids first; make publication retry fixtures unique per user.
+**Why:** each source E2E suite should run once, cleanup should honor the schema's foreign keys, and deterministic provider identities must not accidentally violate the production global-ownership rule.
+**Verification:** the full source suite passed 18 files and 179 tests on the isolated local test database.

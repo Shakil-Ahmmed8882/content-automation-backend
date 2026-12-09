@@ -1,63 +1,99 @@
 import type { NextFunction, Request, Response } from "express";
 import httpStatus from "http-status";
 import { Prisma } from "../../generated/prisma/client";
-import config from "../config";
+import { ConnectorError } from "../module/connection/connection.interface";
 import { AppError } from "../utils/appError";
 
-// biome-ignore lint/suspicious/noExplicitAny: error handler accepts anything thrown
-export const globalErrorHandler = async (
-	err: any,
+type ErrorDetails = { statusCode: number; message: string };
+const UNKNOWN_ERROR: ErrorDetails = {
+	statusCode: httpStatus.INTERNAL_SERVER_ERROR,
+	message: "Internal Server Error",
+};
+
+const mapPrismaError = (err: unknown): ErrorDetails | null => {
+	if (err instanceof Prisma.PrismaClientValidationError) {
+		return {
+			statusCode: httpStatus.BAD_REQUEST,
+			message: "You have provided incorrect field type or missing fields",
+		};
+	}
+	if (err instanceof Prisma.PrismaClientKnownRequestError) {
+		if (err.code === "P2002") {
+			return { statusCode: httpStatus.BAD_REQUEST, message: "Duplicate Key Error" };
+		}
+		if (err.code === "P2003") {
+			return { statusCode: httpStatus.BAD_REQUEST, message: "Foreign key constraint failed" };
+		}
+		if (err.code === "P2025") {
+			return {
+				statusCode: httpStatus.BAD_REQUEST,
+				message:
+					"An operation failed because it depends on one or more records that were required but not found.",
+			};
+		}
+		return null;
+	}
+	if (err instanceof Prisma.PrismaClientInitializationError) {
+		if (err.errorCode === "P1000") {
+			return {
+				statusCode: httpStatus.UNAUTHORIZED,
+				message: "Authentication failed against database server. Please check your credentials",
+			};
+		}
+		if (err.errorCode === "P1001") {
+			return { statusCode: httpStatus.BAD_REQUEST, message: "Can't reach database server" };
+		}
+		return null;
+	}
+	if (err instanceof Prisma.PrismaClientUnknownRequestError) {
+		return {
+			statusCode: httpStatus.INTERNAL_SERVER_ERROR,
+			message: "Error occurred during query execution",
+		};
+	}
+	return null;
+};
+
+const mapError = (err: unknown): ErrorDetails => {
+	if (err instanceof AppError) {
+		return { statusCode: err.statusCode, message: err.message };
+	}
+	return mapPrismaError(err) ?? UNKNOWN_ERROR;
+};
+
+const errorCodeForResponse = (err: unknown): string | undefined => {
+	if (err instanceof ConnectorError) {
+		return err.code;
+	}
+	if (err instanceof AppError && "code" in err && typeof err.code === "string") {
+		return err.code;
+	}
+	return undefined;
+};
+
+const platformKeyForResponse = (err: unknown): string | undefined => {
+	if (err instanceof AppError && "platformKey" in err && typeof err.platformKey === "string") {
+		return err.platformKey;
+	}
+	return undefined;
+};
+
+export const globalErrorHandler = (
+	err: unknown,
 	_req: Request,
 	res: Response,
 	_next: NextFunction,
 ) => {
-	if (config.node_env === "development") {
-		console.log("Error from Global Error Handler", err);
-	}
+	const details = mapError(err);
+	const errorCode = errorCodeForResponse(err);
+	const platformKey = platformKeyForResponse(err);
 
-	let statusCode: number = httpStatus.INTERNAL_SERVER_ERROR;
-	let errorMessage = err.message || "Internal Server Error";
-	const errorName = err.name || "Internal Server Error";
-
-	if (err instanceof AppError) {
-		statusCode = err.statusCode;
-		errorMessage = err.message;
-	} else if (err instanceof Prisma.PrismaClientValidationError) {
-		statusCode = httpStatus.BAD_REQUEST;
-		errorMessage = "You have provided incorrect field type or missing fields";
-	} else if (err instanceof Prisma.PrismaClientKnownRequestError) {
-		if (err.code === "P2002") {
-			statusCode = httpStatus.BAD_REQUEST;
-			errorMessage = "Duplicate Key Error";
-		} else if (err.code === "P2003") {
-			statusCode = httpStatus.BAD_REQUEST;
-			errorMessage = "Foreign key constraint failed";
-		} else if (err.code === "P2025") {
-			statusCode = httpStatus.BAD_REQUEST;
-			errorMessage =
-				"An operation failed because it depends on one or more records that were required but not found.";
-		}
-	} else if (err instanceof Prisma.PrismaClientInitializationError) {
-		if (err.errorCode === "P1000") {
-			statusCode = httpStatus.UNAUTHORIZED;
-			errorMessage = "Authentication failed against database server. Please check your credentials";
-		} else if (err.errorCode === "P1001") {
-			statusCode = httpStatus.BAD_REQUEST;
-			errorMessage = "Can't reach database server";
-		}
-	} else if (err instanceof Prisma.PrismaClientUnknownRequestError) {
-		statusCode = httpStatus.INTERNAL_SERVER_ERROR;
-		errorMessage = "Error occurred during query execution";
-	} else if (err instanceof Error) {
-		errorMessage = err.message;
-	}
-
-	res.status(statusCode).json({
+	res.status(details.statusCode).json({
 		success: false,
-		statusCode,
-		name: config.node_env === "development" ? errorName : "Error",
-		message: config.node_env === "development" ? errorMessage : errorMessage,
-		error: config.node_env === "development" ? err : undefined,
-		stack: config.node_env === "development" ? err.stack : undefined,
+		statusCode: details.statusCode,
+		name: err instanceof AppError ? err.name : "Error",
+		message: details.message,
+		...(errorCode ? { code: errorCode } : {}),
+		...(platformKey ? { platformKey } : {}),
 	});
 };

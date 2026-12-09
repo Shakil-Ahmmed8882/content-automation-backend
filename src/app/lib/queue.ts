@@ -7,7 +7,7 @@ import config from "../config";
 export const bullConnection = new IORedis({
 	host: config.redis_host,
 	port: Number(config.redis_port),
-	password: config.redis_password || undefined,
+	password: config.redis_password?.trim() || undefined,
 	maxRetriesPerRequest: null,
 });
 

@@ -144,10 +144,19 @@ Never hard-deleted (retire via `isActive = false`), so downstream FKs stay valid
 | accessToken | String 🔒 | **encrypted at rest** (AES-256-GCM); never returned to client |
 | refreshToken | String? 🔒 | encrypted |
 | expiresAt | DateTime? | |
+| accountType | ConnectionAccountType | PROFILE, PAGE, ORGANIZATION |
+| grantedScopes | String[] | provider permissions granted at callback |
+| status | ConnectionStatus | ACTIVE, EXPIRING, EXPIRED, REVOKED, ERROR |
+| lastCheckedAt | DateTime? | most recent provider verification |
+| lastErrorCode | String? | closed, safe lifecycle code only |
+| isDefault | Boolean | one default per user and platform |
 | metadata | Json? | platform-variant extras (scope, Page category, user-token expiry) |
 | createdAt / updatedAt | DateTime | |
 
-Constraints: `@@unique([userId, platformId])` (one connection per platform, MVP).
+Constraints: `@@unique([userId, platformId, platformAccountId])` and
+`@@unique([platformId, platformAccountId])` (D11: one provider identity per user globally), plus
+`@@index([userId, platformId])` and `@@index([status, expiresAt])`. Existing rows with a null provider
+account id are backfilled during M2; new OAuth connections require the provider id to publish.
 **Hard-deleted on disconnect** (removes the live secret); history survives via publication snapshot.
 
 ### 4.5 `posts` — content (§9)
@@ -197,7 +206,8 @@ all FAILED → FAILED · any RUNNING/PENDING → RUNNING.
 | publishedAt | DateTime? | |
 | createdAt / updatedAt | DateTime | |
 
-Constraints: `@@unique([executionId, platformId])` (a platform appears once per run).
+Constraints: `@@unique([executionId, connectionId])` (one selected account appears once per run; one
+execution may target multiple accounts on the same platform).
 
 ### 4.8 `publication_attempts` — the retry ledger (§13)
 
@@ -208,6 +218,7 @@ Constraints: `@@unique([executionId, platformId])` (a platform appears once per 
 | attemptNumber | Int | 1 = first publish (not just retries) |
 | status | AttemptStatus | `{ RUNNING, SUCCESS, FAILED }` |
 | errorMessage | String? | latest FAILED reason surfaces on the detail page |
+| errorCode | String? | closed publisher vocabulary; provider text is never stored |
 | externalPostId | String? | set on success |
 | externalPostUrl | String? | |
 | startedAt / finishedAt | DateTime? | |
@@ -425,6 +436,8 @@ enum Role { SUPER_ADMIN ADMIN USER }
 enum UserStatus { ACTIVE BLOCKED }
 enum AuthProvider { CREDENTIALS GOOGLE }
 enum PlatformStatus { LIVE COMING_SOON }
+enum ConnectionStatus { ACTIVE EXPIRING EXPIRED REVOKED ERROR }
+enum ConnectionAccountType { PROFILE PAGE ORGANIZATION }
 enum ExecutionStatus { PENDING RUNNING PARTIALLY_COMPLETED COMPLETED FAILED }
 enum PublicationStatus { PENDING RUNNING SUCCESS FAILED }
 enum AttemptStatus { RUNNING SUCCESS FAILED }
@@ -505,9 +518,15 @@ model SocialConnection {
   platformId          String
   platformAccountId   String?
   platformAccountName String?
+  accountType         ConnectionAccountType @default(PROFILE)
   accessToken         String
   refreshToken        String?
   expiresAt           DateTime?
+  grantedScopes       String[] @default([])
+  status              ConnectionStatus @default(ACTIVE)
+  lastCheckedAt       DateTime?
+  lastErrorCode       String?
+  isDefault           Boolean @default(false)
   metadata            Json?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
@@ -515,8 +534,10 @@ model SocialConnection {
   user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform Platform @relation(fields: [platformId], references: [id])
 
-  @@unique([userId, platformId])
-  @@index([userId])
+  @@unique([userId, platformId, platformAccountId])
+  @@unique([platformId, platformAccountId])
+  @@index([userId, platformId])
+  @@index([status, expiresAt])
   @@map("social_connections")
 }
 
@@ -579,7 +600,7 @@ model Publication {
   connection SocialConnection? @relation(fields: [connectionId], references: [id], onDelete: SetNull)
   attempts   PublicationAttempt[]
 
-  @@unique([executionId, platformId])
+  @@unique([executionId, connectionId])
   @@index([executionId])
   @@map("publications")
 }
@@ -591,6 +612,7 @@ model PublicationAttempt {
   attemptNumber   Int
   status          AttemptStatus
   errorMessage    String?
+  errorCode       String?
   externalPostId  String?
   externalPostUrl String?
   startedAt       DateTime?
@@ -602,6 +624,17 @@ model PublicationAttempt {
   @@unique([publicationId, attemptNumber])
   @@index([publicationId])
   @@map("publication_attempts")
+}
+
+// facebookDataDeletion.prisma — no Facebook user id or token is retained.
+model FacebookDataDeletion {
+  id               String   @id @default(uuid())
+  confirmationCode String   @unique
+  status           String   @default("COMPLETED")
+  createdAt        DateTime @default(now())
+  completedAt      DateTime @default(now())
+
+  @@map("facebook_data_deletions")
 }
 
 // payment.prisma

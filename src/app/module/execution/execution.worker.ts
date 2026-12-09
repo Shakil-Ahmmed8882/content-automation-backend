@@ -1,9 +1,17 @@
 import { Worker } from "bullmq";
 import type IORedis from "ioredis";
-import { AttemptStatus, ExecutionStatus, PublicationStatus } from "../../../generated/prisma/enums";
+import {
+	AttemptStatus,
+	ConnectionStatus,
+	ExecutionStatus,
+	PublicationStatus,
+} from "../../../generated/prisma/enums";
 import { prisma } from "../../lib/prisma";
 import { PUBLISH_QUEUE, type PublishJobData, bullConnection } from "../../lib/queue";
+import { connectionPublishBlockCode } from "../connection/connection.status";
+import { getConnector } from "../connection/connectors";
 import { getPublisher } from "./publishers";
+import { PublishError } from "./publishers/publisher.interface";
 
 type Outcome = "SUCCESS" | "FAILED";
 
@@ -43,7 +51,30 @@ const runPublication = async (publicationId: string): Promise<Outcome> => {
 			throw new Error(`No publisher is configured for ${publication.platform.name}`);
 		}
 		if (!publication.connection) {
-			throw new Error(`Reconnect ${publication.platform.name} before publishing`);
+			throw new PublishError(
+				400,
+				`Reconnect ${publication.platform.name} before publishing`,
+				"no-account",
+			);
+		}
+		const requiredScopes = getConnector(publication.platform.key)?.requiredScopes ?? [];
+		const blockCode = connectionPublishBlockCode(publication.connection, requiredScopes);
+		if (blockCode) {
+			const errorCode =
+				blockCode === "CONNECTION_EXPIRED"
+					? "token-expired"
+					: blockCode === "CONNECTION_REVOKED"
+						? "token-revoked"
+						: blockCode === "PERMISSION_MISSING"
+							? "permission-missing"
+							: blockCode === "CONNECTION_MISSING"
+								? "no-account"
+								: "unknown";
+			throw new PublishError(
+				400,
+				`Reconnect ${publication.platform.name} before publishing`,
+				errorCode,
+			);
 		}
 
 		const result = await publisher.publish(
@@ -78,15 +109,40 @@ const runPublication = async (publicationId: string): Promise<Outcome> => {
 		return "SUCCESS";
 	} catch (error) {
 		// Store the message only — never error.stack or any token (spec §22).
-		const reason = error instanceof Error && error.message ? error.message : "Publish failed";
+		const publishError = error instanceof PublishError ? error : null;
+		const reason = publishError?.message ?? "Publish failed";
 		await prisma.publicationAttempt.update({
 			where: { id: attempt.id },
-			data: { status: AttemptStatus.FAILED, errorMessage: reason, finishedAt: new Date() },
+			data: {
+				status: AttemptStatus.FAILED,
+				errorMessage: reason,
+				errorCode: publishError?.errorCode ?? "unknown",
+				finishedAt: new Date(),
+			},
 		});
 		await prisma.publication.update({
 			where: { id: publicationId },
 			data: { status: PublicationStatus.FAILED },
 		});
+		if (publishError?.errorCode === "token-expired" && publication.connection) {
+			await prisma.socialConnection.update({
+				where: { id: publication.connection.id },
+				data: {
+					status: ConnectionStatus.EXPIRED,
+					lastErrorCode: publishError.errorCode,
+					lastCheckedAt: new Date(),
+				},
+			});
+		} else if (publishError?.errorCode === "token-revoked" && publication.connection) {
+			await prisma.socialConnection.update({
+				where: { id: publication.connection.id },
+				data: {
+					status: ConnectionStatus.REVOKED,
+					lastErrorCode: publishError.errorCode,
+					lastCheckedAt: new Date(),
+				},
+			});
+		}
 		return "FAILED";
 	}
 };

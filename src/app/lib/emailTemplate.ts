@@ -7,7 +7,8 @@ export type EmailTemplateName =
 	| "verify-email"
 	| "forgot-password"
 	| "password-changed"
-	| "publish-result";
+	| "publish-result"
+	| "reconnect-needed";
 
 /**
  * Renders one of the `src/app/templates/emails/*.ejs` templates to an HTML string.

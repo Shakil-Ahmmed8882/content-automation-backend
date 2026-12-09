@@ -11,6 +11,8 @@ import {
 	consumeOAuthState,
 	issueOAuthState,
 } from "../../src/app/module/connection/connection.utils";
+import type { ISocialConnector } from "../../src/app/module/connection/connection.interface";
+import { registerConnector } from "../../src/app/module/connection/connectors";
 import { PlatformStatus } from "../../src/generated/prisma/enums";
 import { createVerifiedUser } from "../helpers/authUser";
 import { deletePlatformsByKey, deleteUsersByEmail } from "../helpers/db";
@@ -45,6 +47,7 @@ const makeUser = async (label: string) => {
 };
 
 const linkedinPlatform = () => prisma.platform.findUniqueOrThrow({ where: { key: "linkedin" } });
+const _facebookPlatform = () => prisma.platform.findUniqueOrThrow({ where: { key: "facebook" } });
 
 afterAll(async () => {
 	// Connections cascade-delete with their user (FK). Clear any leftover
@@ -210,8 +213,8 @@ describe("social-connections: encrypted at rest", () => {
 			accessToken: plaintext,
 		});
 
-		const row = await prisma.socialConnection.findUniqueOrThrow({
-			where: { userId_platformId: { userId, platformId: platform.id } },
+		const row = await prisma.socialConnection.findFirstOrThrow({
+			where: { userId, platformId: platform.id },
 		});
 
 		expect(row.accessToken).not.toBe(plaintext);
@@ -279,6 +282,118 @@ describe("social-connections: disconnect", () => {
 	});
 });
 
+describe("social-connections: multi-account isolation and D11", () => {
+	it("lists disjoint owner rows and denies another user check/default/delete by id", async () => {
+		const owner = await makeUser("multi-owner");
+		const other = await makeUser("multi-other");
+		const platform = await linkedinPlatform();
+		const connection = await ConnectionService.storeConnection(owner.userId, platform.id, {
+			platformAccountId: `member-owner-${runId}`,
+			platformAccountName: "Owner Member",
+			accessToken: "owner-token",
+		});
+		await ConnectionService.storeConnection(other.userId, platform.id, {
+			platformAccountId: `member-other-${runId}`,
+			platformAccountName: "Other Member",
+			accessToken: "other-token",
+		});
+
+		const ownerList = await owner.agent.get("/api/v1/connections");
+		const otherList = await other.agent.get("/api/v1/connections");
+		expect(ownerList.body.data.map((row: { id: string }) => row.id)).toEqual([connection.id]);
+		expect(otherList.body.data).toHaveLength(1);
+		expect(otherList.body.data[0].id).not.toBe(connection.id);
+		expect((await other.agent.post(`/api/v1/connections/${connection.id}/check`)).status).toBe(404);
+		expect(
+			(await other.agent.patch(`/api/v1/connections/${connection.id}`).send({ isDefault: true }))
+				.status,
+		).toBe(404);
+		expect((await other.agent.delete(`/api/v1/connections/${connection.id}`)).status).toBe(404);
+		expect(
+			await prisma.socialConnection.count({ where: { id: connection.id, userId: owner.userId } }),
+		).toBe(1);
+
+		const state = await issueOAuthState({ userId: owner.userId, platformKey: "linkedin" });
+		const restore = registerConnector({
+			key: "linkedin",
+			requiredScopes: ["openid"],
+			buildAuthUrl: () => "https://provider.invalid/oauth",
+			handleCallback: async () => ({
+				kind: "connection",
+				connection: {
+					platformAccountId: `callback-owner-${runId}`,
+					platformAccountName: "State Owner Member",
+					accessToken: "state-owner-token",
+					grantedScopes: ["openid"],
+				},
+			}),
+			verify: async () => ({ ok: true, scopes: ["openid"] }),
+		});
+		try {
+			const callback = await other.agent.get(
+				`/api/v1/connections/linkedin/callback?code=fake-code&state=${state}`,
+			);
+			expect(callback.status).toBe(200);
+			const boundRow = await prisma.socialConnection.findFirstOrThrow({
+				where: { platformId: platform.id, platformAccountId: `callback-owner-${runId}` },
+			});
+			expect(boundRow.userId).toBe(owner.userId);
+		} finally {
+			restore();
+		}
+	});
+
+	it("blocks a provider identity already connected by another user", async () => {
+		const owner = await makeUser("d11-owner");
+		const other = await makeUser("d11-other");
+		const platform = await linkedinPlatform();
+		const accountId = `member-shared-${runId}`;
+		await ConnectionService.storeConnection(owner.userId, platform.id, {
+			platformAccountId: accountId,
+			platformAccountName: "Shared Member",
+			accessToken: "owner-token",
+		});
+		const restore = registerConnector({
+			key: "linkedin",
+			requiredScopes: ["openid", "profile", "w_member_social"],
+			buildAuthUrl: () => "https://provider.invalid/oauth",
+			handleCallback: async () => ({
+				kind: "connection",
+				connection: {
+					platformAccountId: accountId,
+					platformAccountName: "Shared Member",
+					accessToken: "other-token",
+					grantedScopes: ["openid", "profile", "w_member_social"],
+				},
+			}),
+			verify: async () => ({ ok: true, scopes: ["openid", "profile", "w_member_social"] }),
+		});
+		try {
+			const state = await issueOAuthState({ userId: other.userId, platformKey: "linkedin" });
+			const response = await request(app).get(
+				`/api/v1/connections/linkedin/callback?code=fake-code&state=${state}`,
+			);
+			expect(response.status).toBe(409);
+			expect(response.body.code).toBe("account-in-use");
+			expect(
+				await prisma.socialConnection.count({
+					where: { platformId: platform.id, platformAccountId: accountId },
+				}),
+			).toBe(1);
+			const browserState = await issueOAuthState({ userId: other.userId, platformKey: "linkedin" });
+			const browserRedirect = await request(app)
+				.get(`/api/v1/connections/linkedin/callback?code=fake-code&state=${browserState}`)
+				.set("Sec-Fetch-Mode", "navigate")
+				.set("Accept", "text/html");
+			expect(browserRedirect.status).toBe(302);
+			expect(browserRedirect.headers.location).toContain("error=account-in-use");
+			expect(browserRedirect.headers.location).not.toContain("fake-code");
+		} finally {
+			restore();
+		}
+	});
+});
+
 describe("social-connections: Facebook Page selection", () => {
 	// The live token exchange (code → user token → Pages) needs a real Facebook
 	// app + interactive consent and is covered manually (see the Postman guide).
@@ -287,6 +402,7 @@ describe("social-connections: Facebook Page selection", () => {
 	const seedSelection = async (userId: string, pages: Array<{ id: string; name: string }>) => {
 		const selection: IFacebookPageSelection = {
 			userTokenEncrypted: encrypt("long-lived-user-token"),
+			grantedScopes: ["pages_show_list", "pages_manage_posts", "pages_read_engagement"],
 			pages: pages.map((page) => ({
 				id: page.id,
 				name: page.name,
@@ -305,6 +421,7 @@ describe("social-connections: Facebook Page selection", () => {
 			{ id: "page-2", name: "Alice's Shop" },
 		]);
 
+		// biome-ignore lint/security/noSecrets: This is the local API route, not an OAuth credential.
 		const res = await agent.get("/api/v1/connections/facebook/pages");
 
 		expect(res.status).toBe(200);
@@ -321,6 +438,7 @@ describe("social-connections: Facebook Page selection", () => {
 		]);
 
 		const res = await agent
+			// biome-ignore lint/security/noSecrets: This fixed local route path is not a credential.
 			.post("/api/v1/connections/facebook/select-page")
 			.send({ pageId: "page-2" });
 
@@ -329,11 +447,31 @@ describe("social-connections: Facebook Page selection", () => {
 		expect(res.body.data.platformAccountName).toBe("Alice's Shop");
 
 		const platform = await prisma.platform.findUniqueOrThrow({ where: { key: "facebook" } });
-		const row = await prisma.socialConnection.findUniqueOrThrow({
-			where: { userId_platformId: { userId, platformId: platform.id } },
+		const row = await prisma.socialConnection.findFirstOrThrow({
+			where: { userId, platformId: platform.id, platformAccountId: "page-2" },
 		});
 		expect(row.platformAccountId).toBe("page-2");
 		expect(decrypt(row.accessToken)).toBe("page-token-page-2");
+	});
+
+	it("selects multiple Pages and gives only the first new Page the default", async () => {
+		const { agent, userId } = await makeUser("fb-multi-select");
+		await seedSelection(userId, [
+			{ id: `multi-page-1-${runId}`, name: "Studio Page" },
+			{ id: `multi-page-2-${runId}`, name: "Shop Page" },
+		]);
+		// biome-ignore lint/security/noSecrets: This fixed local route path is not a credential.
+		const response = await agent.post("/api/v1/connections/facebook/select-page").send({
+			pageIds: [`multi-page-1-${runId}`, `multi-page-2-${runId}`],
+		});
+		expect(response.status).toBe(200);
+		expect(response.body.data).toHaveLength(2);
+		expect(response.body.data.filter((row: { isDefault: boolean }) => row.isDefault)).toHaveLength(
+			1,
+		);
+		expect(
+			await prisma.socialConnection.count({ where: { userId, platform: { key: "facebook" } } }),
+		).toBe(2);
 	});
 
 	it("rejects selecting a Page that is not among the held Pages", async () => {
@@ -341,6 +479,7 @@ describe("social-connections: Facebook Page selection", () => {
 		await seedSelection(userId, [{ id: "page-1", name: "Only Page" }]);
 
 		const res = await agent
+			// biome-ignore lint/security/noSecrets: This fixed local route path is not a credential.
 			.post("/api/v1/connections/facebook/select-page")
 			.send({ pageId: "page-999" });
 		expect(res.status).toBe(400);
@@ -348,7 +487,65 @@ describe("social-connections: Facebook Page selection", () => {
 
 	it("requires an in-progress selection to list Pages", async () => {
 		const { agent } = await makeUser("fb-no-selection");
+		// biome-ignore lint/security/noSecrets: This fixed local route path is not a credential.
 		const res = await agent.get("/api/v1/connections/facebook/pages");
 		expect(res.status).toBe(400);
+	});
+});
+
+describe("social-connections: callback permission and empty-Page outcomes", () => {
+	const callbackRequest = (state: string) =>
+		request(app)
+			.get(`/api/v1/connections/facebook/callback?code=provider-code&state=${state}`)
+			.set("Sec-Fetch-Mode", "navigate")
+			.set("Accept", "text/html");
+
+	it("redirects missing required scopes as permission-denied and stores nothing", async () => {
+		const { userId } = await makeUser("permission-denied");
+		const state = await issueOAuthState({ userId, platformKey: "facebook" });
+		const fake: ISocialConnector = {
+			key: "facebook",
+			requiredScopes: ["pages_show_list", "pages_manage_posts"],
+			buildAuthUrl: () => "https://provider.invalid",
+			handleCallback: async () => ({
+				kind: "select-page",
+				userToken: "user-token",
+				grantedScopes: ["pages_show_list"],
+				pages: [{ id: "test-page", name: "Test Page", accessToken: "page-token" }],
+			}),
+			verify: async () => ({ ok: true, scopes: [] }),
+		};
+		const restore = registerConnector(fake);
+		try {
+			const response = await callbackRequest(state);
+			expect(response.status).toBe(302);
+			expect(response.headers.location).toContain("error=permission-denied");
+			expect(await prisma.socialConnection.count({ where: { userId } })).toBe(0);
+			expect(await redisClient.get(facebookPageSelectionKey(userId))).toBeNull();
+		} finally {
+			restore();
+		}
+	});
+
+	it("redirects a user with no Pages and writes no Page-selection stash", async () => {
+		const { userId } = await makeUser("no-pages");
+		const state = await issueOAuthState({ userId, platformKey: "facebook" });
+		const fake: ISocialConnector = {
+			key: "facebook",
+			requiredScopes: ["pages_show_list"],
+			buildAuthUrl: () => "https://provider.invalid",
+			handleCallback: async () => ({ kind: "no-pages" }),
+			verify: async () => ({ ok: true, scopes: [] }),
+		};
+		const restore = registerConnector(fake);
+		try {
+			const response = await callbackRequest(state);
+			expect(response.status).toBe(302);
+			expect(response.headers.location).toContain("error=no-pages");
+			expect(await prisma.socialConnection.count({ where: { userId } })).toBe(0);
+			expect(await redisClient.get(facebookPageSelectionKey(userId))).toBeNull();
+		} finally {
+			restore();
+		}
 	});
 });

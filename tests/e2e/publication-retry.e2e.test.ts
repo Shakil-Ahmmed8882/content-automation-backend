@@ -9,6 +9,7 @@ import {
 	stopPublishWorker,
 } from "../../src/app/module/execution/execution.worker";
 import { registerPublisher } from "../../src/app/module/execution/publishers";
+import { PublishError } from "../../src/app/module/execution/publishers/publisher.interface";
 import { ExecutionStatus, PlatformStatus } from "../../src/generated/prisma/enums";
 import { createVerifiedUser } from "../helpers/authUser";
 import { deletePlatformsByKey, deleteUsersByEmail } from "../helpers/db";
@@ -37,14 +38,14 @@ registerPublisher({
 registerPublisher({
 	key: FAIL_KEY,
 	publish: async () => {
-		throw new Error("always fails (test)");
+		throw new PublishError(502, "always fails (test)", "provider-error");
 	},
 });
 registerPublisher({
 	key: FLAKY_KEY,
 	publish: async () => {
 		if (flakyMode === "fail") {
-			throw new Error("flaky failed (test)");
+			throw new PublishError(502, "flaky failed (test)", "provider-error");
 		}
 		return { externalPostId: `ext-flaky-${runId}` };
 	},
@@ -69,7 +70,7 @@ const createLivePlatform = (key: string, name: string) =>
 
 const seedConnection = (userId: string, platformId: string, accountName: string) =>
 	ConnectionService.storeConnection(userId, platformId, {
-		platformAccountId: `acct-${accountName}`,
+		platformAccountId: `acct-${userId}-${accountName}`,
 		platformAccountName: accountName,
 		accessToken: SECRET_TOKEN,
 	});

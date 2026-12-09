@@ -16,5 +16,16 @@ export const deletePlatformsByKey = async (keys: string[]) => {
 	if (!keys.length) {
 		return;
 	}
+	const platforms = await prisma.platform.findMany({
+		where: { key: { in: keys } },
+		select: { id: true },
+	});
+	const platformIds = platforms.map(({ id }) => id);
+	if (platformIds.length) {
+		// Platform rows are referenced by test publications and connections. Remove
+		// only rows under the throwaway keys before deleting those platforms.
+		await prisma.publication.deleteMany({ where: { platformId: { in: platformIds } } });
+		await prisma.socialConnection.deleteMany({ where: { platformId: { in: platformIds } } });
+	}
 	await prisma.platform.deleteMany({ where: { key: { in: keys } } });
 };

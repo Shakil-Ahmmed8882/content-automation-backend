@@ -278,6 +278,18 @@ JSON described above. No env var or provider-console change is needed.
 
 ====================================================================================================
 
+## Social connection implementation notes (2026-12-09)
+
+P1 code now verifies Facebook Page permissions and the LinkedIn posting scope before storing credentials, returns
+distinct safe OAuth error codes, handles users with no Facebook Page, and uses configurable API version defaults
+(`LINKEDIN_API_VERSION=202611`, `FACEBOOK_API_VERSION=v27.0`). Callback URLs derive from `BACKEND_URL` when their
+platform-specific variables are not set. Production deployment still needs HTTPS URLs and matching provider-console
+redirect registrations; no production credentials or console settings were changed in this code pass.
+
+The owner still needs to complete the live checks listed in `../SOCIAL-CONNECT-AUDIT.md` section 8 and submit Meta
+Business Verification/App Review. LinkedIn Posts API publishing also requires proving the member-author flow with a
+second LinkedIn account before enabling it in production.
+
 ## bKash sandbox (premium upgrade payments)
 
 **Why the project needs it:** `lib/bkash.ts` implements bKash's Tokenized Checkout flow — used to
@@ -314,3 +326,15 @@ succeeds end-to-end. Script was deleted immediately after (not part of the codeb
 **Status:** ✅ Done, verified live against bKash's real sandbox API.
 
 ====================================================================================================
+
+## Social connection lifecycle, legal callbacks, and multi-account support (2026-12-09)
+
+Implemented code-side P1-P4 work from `../SOCIAL-CONNECT-AUDIT.md`. Configuration names are in `.env.example`; no secret values or `.env` files were changed. The backend now derives callback URLs from `BACKEND_URL`, accepts comma-separated `FRONTEND_URL` origins, and provides public privacy/terms/data-deletion pages through the frontend.
+
+Meta must still be configured by the owner: register `POST https://<render-backend>/api/v1/legal/facebook/deauthorize` as the Deauthorize Callback URL, register `POST https://<render-backend>/api/v1/legal/facebook/data-deletion` as the User Data Deletion URL, and add the frontend privacy/terms URLs. The signed-request handlers have code coverage but were not tested with Meta's live tool in this implementation pass.
+
+The daily lifecycle task verifies at most 50 stale connections in sequence, uses Redis to coordinate instances, and sends reconnect email on a status transition. Configure production SMTP before relying on those notifications. LinkedIn Posts API publishing is feature-flagged and defaults off because no live second-account test was allowed here; enable `LINKEDIN_USE_POSTS_API=true` only after confirming member author creation and image upload on a second LinkedIn account. `LINKEDIN_API_VERSION` defaults to `202611`; `FACEBOOK_API_VERSION` defaults to `v27.0`.
+
+New Facebook connections record the Facebook Login user ID in connection metadata so Meta's deauthorize and data-deletion callbacks can target the correct Pages. Existing Facebook connection rows created before this release have no safe owner-ID mapping; reconnect each such Facebook account before relying on those callbacks for it.
+
+The remaining manual checks and production environment names are listed in the root `IMPLEMENTATION-REPORT.md`.

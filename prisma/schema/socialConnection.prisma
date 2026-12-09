@@ -5,23 +5,42 @@
 // survives via #5's own snapshot of platformAccountName.
 
 model SocialConnection {
-  id                  String    @id @default(uuid())
+  id                  String                @id @default(uuid())
   userId              String
   platformId          String
   platformAccountId   String?
   platformAccountName String?
+  accountType         ConnectionAccountType @default(PROFILE)
   accessToken         String
   refreshToken        String?
   expiresAt           DateTime?
+  grantedScopes       String[]              @default([])
+  status              ConnectionStatus      @default(ACTIVE)
+  lastCheckedAt       DateTime?
+  lastErrorCode       String?
+  reconnectEmailSentAt DateTime?
+  isDefault           Boolean               @default(true)
   metadata            Json?
-  createdAt           DateTime  @default(now())
-  updatedAt           DateTime  @updatedAt
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
 
   user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
   platform     Platform      @relation(fields: [platformId], references: [id])
   publications Publication[]
 
-  @@unique([userId, platformId])
-  @@index([userId])
+  @@unique([userId, platformId, platformAccountId])
+  @@unique([platformId, platformAccountId])
+  @@index([userId, platformId])
+  @@index([status, expiresAt])
   @@map("social_connections")
+}
+
+model FacebookDataDeletion {
+  id               String   @id @default(uuid())
+  confirmationCode String   @unique
+  status           String   @default("COMPLETED")
+  createdAt        DateTime @default(now())
+  completedAt      DateTime @default(now())
+
+  @@map("facebook_data_deletions")
 }

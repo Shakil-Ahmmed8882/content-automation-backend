@@ -1,0 +1,5 @@
+<%- include('partials/header', { title: `${platformName} needs attention` }) %>
+<p>Hi <%= name %>,</p>
+<p>Your <strong><%= platformName %></strong> connection is expiring or needs to be reconnected. Reconnect it to keep publishing.</p>
+<p><a href="<%= connectionsUrl %>">Review your connections</a></p>
+<%- include('partials/footer') %>

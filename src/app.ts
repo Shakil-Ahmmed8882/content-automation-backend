@@ -10,6 +10,7 @@ import { notFound } from "./app/middleware/notFound";
 import { AdminAuditLogRoutes, AdminUserRoutes } from "./app/module/admin/admin.route";
 import { AuthRoutes } from "./app/module/auth/auth.route";
 import { ConnectionRoutes } from "./app/module/connection/connection.route";
+import { LegalRoutes } from "./app/module/legal/legal.route";
 import {
 	ExecutionRetryRoutes,
 	ExecutionRoutes,
@@ -31,7 +32,7 @@ app.use(helmet());
 
 app.use(
 	cors({
-		origin: config.frontend_url,
+		origin: config.frontend_urls,
 		credentials: true,
 	}),
 );
@@ -57,6 +58,7 @@ app.use("/api/v1/users", UserRoutes);
 app.use("/api/v1/admin/platforms", PlatformAdminRoutes);
 app.use("/api/v1/platforms", PlatformRoutes);
 app.use("/api/v1/connections", ConnectionRoutes);
+app.use("/api/v1/legal", LegalRoutes);
 app.use("/api/v1/posts", PostRoutes);
 // Mounted at the same base so POST /api/v1/posts/:id/publish reaches the
 // execution module (publish trigger); PostRoutes has no such route, so there's
